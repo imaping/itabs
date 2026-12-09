@@ -217,6 +217,7 @@ export interface WeatherDailyItem {
 }
 
 export interface WeatherForecastResponse {
+  provider?: 'qweather' | 'open-meteo'
   location: WeatherLocation
   updatedAt: number
   current: {

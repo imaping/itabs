@@ -5,6 +5,8 @@ export interface WorkerBindings {
   ACCESS_MODE?: string
   ADMIN_PASSWORD?: string
   JWT_SECRET?: string
+  QWEATHER_KEY?: string
+  QWEATHER_API_HOST?: string
 }
 
 export interface AppVariables {

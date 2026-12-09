@@ -219,6 +219,9 @@ onBeforeUnmount(() => {
           </div>
           <div class="flex items-center gap-2 text-[11px] text-white/60">
             <span>{{ updatedTimeText || '正在同步气象数据' }}</span>
+            <span v-if="weather?.provider" class="rounded bg-white/10 px-1.5 py-0.5 text-[10px]">
+              {{ weather.provider === 'qweather' ? '和风天气' : 'Open-Meteo' }}
+            </span>
             <span v-if="!config.location" class="rounded bg-white/10 px-1.5 py-0.5 text-[10px]">自动定位</span>
           </div>
         </div>

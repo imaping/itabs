@@ -27,7 +27,83 @@ export interface WeatherCodeInfo {
 }
 
 const CACHE_PREFIX = 'mytab_weather_cache_v1:'
+const AUTO_LOC_CACHE_KEY = 'mytab_weather_auto_loc_v1'
 const CLIENT_TTL_MS = 15 * 60 * 1000 // 15 分钟
+const AUTO_LOC_TTL_MS = 60 * 60 * 1000 // 自动定位结果缓存 1 小时
+const DIRECT_LOCATION_ENDPOINT = 'https://base.itab.link/api/getLocation?lang=cn'
+
+interface DirectLocationResponse {
+  data?: {
+    name?: string
+    adm1?: string
+    adm2?: string
+    country?: string
+    lat?: string | number
+    lon?: string | number
+    coords?: string
+    tz?: string
+  }
+}
+
+async function detectDirectLocation(forceRefresh = false): Promise<WeatherLocation | undefined> {
+  if (!forceRefresh) {
+    try {
+      const raw = localStorage.getItem(AUTO_LOC_CACHE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw) as { expiresAt?: number; location?: WeatherLocation }
+        if (parsed.location && typeof parsed.expiresAt === 'number' && parsed.expiresAt > Date.now()) {
+          return parsed.location
+        }
+      }
+    } catch {
+      // 忽略本地缓存异常
+    }
+  }
+
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 3000)
+  try {
+    const res = await fetch(DIRECT_LOCATION_ENDPOINT, {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+    if (!res.ok) return undefined
+    const json = (await res.json()) as DirectLocationResponse
+    const d = json.data
+    if (!d) return undefined
+
+    let lat = Number(d.lat)
+    let lon = Number(d.lon)
+    if ((!Number.isFinite(lat) || !Number.isFinite(lon)) && typeof d.coords === 'string') {
+      const [lonStr, latStr] = d.coords.split(',')
+      lon = Number(lonStr)
+      lat = Number(latStr)
+    }
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined
+
+    const location: WeatherLocation = {
+      name: (d.name || d.adm2 || d.adm1 || '').trim() || '当前位置',
+      admin1: d.adm1?.trim() || undefined,
+      country: d.country?.trim() || undefined,
+      latitude: lat,
+      longitude: lon,
+      timezone: d.tz?.trim() || undefined,
+    }
+    try {
+      localStorage.setItem(
+        AUTO_LOC_CACHE_KEY,
+        JSON.stringify({ expiresAt: Date.now() + AUTO_LOC_TTL_MS, location }),
+      )
+    } catch {
+      // 忽略写入异常
+    }
+    return location
+  } catch {
+    return undefined
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
 
 interface WeatherCacheEntry {
   data: WeatherForecastResponse | null
@@ -98,19 +174,21 @@ export async function loadWeatherData(
   entry.loading = true
   entry.error = ''
 
-  const task = api
-    .getWeather(
-      location
+  const task = (async () => {
+    const resolvedLocation = location ?? (await detectDirectLocation(forceRefresh))
+    return api.getWeather(
+      resolvedLocation
         ? {
-            lat: location.latitude,
-            lon: location.longitude,
-            name: location.name,
-            admin1: location.admin1,
-            country: location.country,
+            lat: resolvedLocation.latitude,
+            lon: resolvedLocation.longitude,
+            name: resolvedLocation.name,
+            admin1: resolvedLocation.admin1,
+            country: resolvedLocation.country,
             refresh: forceRefresh,
           }
         : { refresh: forceRefresh },
     )
+  })()
     .then((res) => {
       entry.data = res
       entry.fetchedAt = Date.now()
