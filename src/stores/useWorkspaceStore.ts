@@ -241,6 +241,80 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     scheduleSync()
   }
 
+  // 拖拽过程中实时重排（静默更新内存，松手时统一 commitSync）
+  function reorderItemsLive(groupId: string, draggedId: string, targetId: string): boolean {
+    if (draggedId === targetId) return false
+    const group = findGroup(groupId)
+    if (!group) return false
+    const fromIdx = group.items.findIndex((i) => i.id === draggedId)
+    const toIdx = group.items.findIndex((i) => i.id === targetId)
+    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return false
+    const [moved] = group.items.splice(fromIdx, 1)
+    group.items.splice(toIdx, 0, moved)
+    return true
+  }
+
+  function reorderFolderChildrenLive(
+    groupId: string,
+    folderId: string,
+    draggedId: string,
+    targetId: string,
+  ): boolean {
+    if (draggedId === targetId) return false
+    const group = findGroup(groupId)
+    const folder = group?.items.find((i): i is FolderItem => i.id === folderId && i.type === 'folder')
+    if (!folder) return false
+    const fromIdx = folder.children.findIndex((c) => c.id === draggedId)
+    const toIdx = folder.children.findIndex((c) => c.id === targetId)
+    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return false
+    const [moved] = folder.children.splice(fromIdx, 1)
+    folder.children.splice(toIdx, 0, moved)
+    return true
+  }
+
+  function normalizeFolderAfterRemoval(group: NavGroup, folderId: string) {
+    const folderIdx = group.items.findIndex((i) => i.id === folderId)
+    if (folderIdx === -1) return
+    const folder = group.items[folderIdx]
+    if (folder.type !== 'folder') return
+
+    if (folder.children.length === 0) {
+      group.items.splice(folderIdx, 1)
+      if (useUiStore().openFolderRef?.folderId === folderId) {
+        useUiStore().closeFolder()
+      }
+    } else if (folder.children.length === 1) {
+      // 仿 go.itab.link：文件夹仅剩 1 个图标时自动解散还原为独立图标
+      const [onlyChild] = folder.children
+      group.items.splice(folderIdx, 1, { ...onlyChild, size: '1x1' })
+      if (useUiStore().openFolderRef?.folderId === folderId) {
+        useUiStore().closeFolder()
+      }
+    }
+  }
+
+  function dissolveFolder(groupId: string, folderId: string) {
+    if (!requireEditable()) return
+    const group = findGroup(groupId)
+    if (!group) return
+    const idx = group.items.findIndex((i) => i.id === folderId)
+    if (idx === -1) return
+    const target = group.items[idx]
+    if (target.type !== 'folder') return
+
+    const released = target.children.map((c) => ({ ...c, size: '1x1' as GridSize }))
+    group.items.splice(idx, 1, ...released)
+    if (useUiStore().openFolderRef?.folderId === folderId) {
+      useUiStore().closeFolder()
+    }
+    scheduleSync()
+    useUiStore().notify(`已释放文件夹「${target.title}」`, 'success')
+  }
+
+  function commitDragSync() {
+    scheduleSync()
+  }
+
   function deleteItem(groupId: string, itemId: string, folderId?: string) {
     if (!requireEditable()) return
     const group = findGroup(groupId)
@@ -250,6 +324,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       const folder = group.items.find((i): i is FolderItem => i.id === folderId && i.type === 'folder')
       if (!folder) return
       folder.children = folder.children.filter((c) => c.id !== itemId)
+      normalizeFolderAfterRemoval(group, folderId)
     } else {
       group.items = group.items.filter((i) => i.id !== itemId)
     }
@@ -325,35 +400,35 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   /**
    * 拖入合并：
-   * - 图标拖到文件夹上 -> 放入该文件夹
-   * - 图标拖到另一个图标中心 -> 自动合并创建新文件夹
+   * - 图标拖到文件夹上 -> 放入该文件夹（返回该文件夹）
+   * - 图标拖到另一个图标中心 -> 自动合并创建新文件夹（返回新文件夹）
    */
-  function mergeIntoFolder(groupId: string, draggedId: string, targetId: string) {
-    if (!requireEditable() || draggedId === targetId) return
+  function mergeIntoFolder(groupId: string, draggedId: string, targetId: string, silent = false): FolderItem | null {
+    if (!requireEditable() || draggedId === targetId) return null
     const group = findGroup(groupId)
-    if (!group) return
+    if (!group) return null
 
     const draggedIdx = group.items.findIndex((i) => i.id === draggedId)
     const targetIdx = group.items.findIndex((i) => i.id === targetId)
-    if (draggedIdx === -1 || targetIdx === -1) return
+    if (draggedIdx === -1 || targetIdx === -1) return null
 
     const dragged = group.items[draggedIdx]
     const target = group.items[targetIdx]
-    if (dragged.type !== 'link') return
+    if (dragged.type !== 'link') return null
 
     if (target.type === 'folder') {
       group.items.splice(draggedIdx, 1)
       target.children.push({ ...dragged, size: '1x1' })
       scheduleSync()
-      useUiStore().notify(`已移入文件夹「${target.title}」`, 'success')
-      return
+      if (!silent) useUiStore().notify(`已移入「${target.title}」`, 'success', 1400)
+      return target
     }
 
     if (target.type === 'link') {
       const folder: FolderItem = {
         id: `folder-${crypto.randomUUID().slice(0, 8)}`,
         type: 'folder',
-        title: '新建文件夹',
+        title: '文件夹',
         size: '1x1',
         children: [
           { ...target, size: '1x1' },
@@ -364,26 +439,28 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       const removeIdx = group.items.findIndex((i) => i.id === draggedId)
       if (removeIdx !== -1) group.items.splice(removeIdx, 1)
       scheduleSync()
-      useUiStore().notify('已合并为文件夹', 'success')
+      if (!silent) useUiStore().notify('已合并为文件夹', 'success', 1400)
+      return folder
     }
+    return null
   }
 
-  function extractFromFolder(groupId: string, folderId: string, linkId: string) {
-    if (!requireEditable()) return
+  function extractFromFolder(groupId: string, folderId: string, linkId: string, silent = false): LinkItem | null {
+    if (!requireEditable()) return null
     const group = findGroup(groupId)
     const folder = group?.items.find((i): i is FolderItem => i.id === folderId && i.type === 'folder')
-    if (!group || !folder) return
+    if (!group || !folder) return null
 
     const idx = folder.children.findIndex((c) => c.id === linkId)
-    if (idx === -1) return
+    if (idx === -1) return null
     const [link] = folder.children.splice(idx, 1)
     group.items.push(link)
-    if (folder.children.length === 0) {
-      group.items = group.items.filter((i) => i.id !== folderId)
-      useUiStore().closeFolder()
+    normalizeFolderAfterRemoval(group, folderId)
+    if (!silent) {
+      scheduleSync()
+      useUiStore().notify('已移出到桌面', 'success', 1400)
     }
-    scheduleSync()
-    useUiStore().notify('已移出到当前桌面', 'success')
+    return link
   }
 
   function reorderFolderChildren(groupId: string, folderId: string, draggedId: string, targetId: string) {
@@ -644,9 +721,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     renameFolder,
     moveItemToGroup,
     reorderItems,
+    reorderItemsLive,
     mergeIntoFolder,
     extractFromFolder,
+    dissolveFolder,
     reorderFolderChildren,
+    reorderFolderChildrenLive,
+    commitDragSync,
     selectSearchEngine,
     cycleSearchEngine,
     toggleSearchEngine,

@@ -17,7 +17,6 @@ import {
   Sparkles,
   Trash2,
   Upload,
-  X,
 } from 'lucide-vue-next'
 import { ACCENT_COLORS, CLOCK_FONTS } from '@shared/presets'
 import type { BackupSummary } from '@shared/schema'
@@ -163,16 +162,8 @@ function formatTime(ts: number): string {
         <div class="ui-border flex items-center justify-between border-b px-5 py-4">
           <div>
             <h2 class="ui-text text-base font-semibold">个人设置</h2>
-            <p class="ui-text-muted text-[11px]">调整参数时左侧桌面实时生效</p>
+            <p class="ui-text-muted text-[11px]">调参实时生效 · 点击左侧空白或 ESC 收起</p>
           </div>
-          <button
-            type="button"
-            aria-label="关闭设置抽屉"
-            class="ui-icon-btn flex h-8 w-8 items-center justify-center rounded-full"
-            @click="ui.showSettingsModal = false"
-          >
-            <X class="h-4.5 w-4.5" />
-          </button>
         </div>
 
         <!-- 抽屉主体：左侧紧凑导航 + 右侧设置区 -->

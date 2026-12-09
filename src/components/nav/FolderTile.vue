@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { FolderItem } from '@shared/schema'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import SiteIcon from './SiteIcon.vue'
@@ -12,6 +13,7 @@ const props = defineProps<{
 }>()
 
 const auth = useAuthStore()
+const drag = useDragStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
 
@@ -22,6 +24,12 @@ const rowGap = computed(() => Math.max(12, Math.round(iconCfg.value.gap * 0.85))
 const labelArea = computed(() => (iconCfg.value.showLabel ? 28 : 0))
 const cellHeight = computed(() => iconCfg.value.size + labelArea.value)
 const folder2x2Height = computed(() => cellHeight.value + rowGap.value + iconCfg.value.size)
+
+function handleOpen() {
+  if (drag.shouldSuppressClick()) return
+  if (ui.isEditHomeMode) return
+  ui.openFolder(props.groupId, props.item)
+}
 
 function onContextMenu(e: MouseEvent) {
   const menu: ContextMenuItem[] = [
@@ -36,23 +44,25 @@ function onContextMenu(e: MouseEvent) {
     menu.push(
       { label: '—', divider: true },
       {
-        label: `切换规格：1×1 ${props.item.size === '1x1' ? '✓' : ''}`,
-        icon: 'LayoutGrid',
-        action: () => workspace.setItemSize(props.groupId, props.item.id, '1x1'),
-      },
-      {
-        label: `切换规格：2×2 ${props.item.size === '2x2' ? '✓' : ''}`,
-        icon: 'Square',
-        action: () => workspace.setItemSize(props.groupId, props.item.id, '2x2'),
+        label: '布局尺寸',
+        layoutRow: {
+          active: props.item.size,
+          options: [
+            { size: '1x1', label: '1×1', action: () => workspace.setItemSize(props.groupId, props.item.id, '1x1') },
+            { size: '2x2', label: '2×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '2x2') },
+          ],
+        },
       },
       { label: '—', divider: true },
       {
-        label: '重命名文件夹',
-        icon: 'Pencil',
-        action: () => {
-          const next = window.prompt('请输入新的文件夹名称', props.item.title)
-          if (next !== null) workspace.renameFolder(props.groupId, props.item.id, next)
-        },
+        label: ui.isEditHomeMode ? '退出编辑主页' : '编辑主页',
+        icon: 'SlidersHorizontal',
+        action: () => (ui.isEditHomeMode ? ui.exitEditHomeMode() : ui.enterEditHomeMode()),
+      },
+      {
+        label: '释放（拆散为独立图标）',
+        icon: 'Ungroup',
+        action: () => workspace.dissolveFolder(props.groupId, props.item.id),
       },
       {
         label: '删除文件夹',
@@ -73,7 +83,7 @@ function onContextMenu(e: MouseEvent) {
     class="group flex h-full w-full cursor-pointer flex-col items-center justify-start gap-2 rounded-2xl text-center transition"
     :style="{ opacity: iconCfg.opacity }"
     :title="`${item.title}（${item.children.length} 个网址）`"
-    @click="ui.openFolder(groupId, item)"
+    @click="handleOpen"
     @contextmenu="onContextMenu"
   >
     <div

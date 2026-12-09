@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Plus, X } from 'lucide-vue-next'
-import type { FolderItem } from '@shared/schema'
+import { Plus } from 'lucide-vue-next'
+import type { FolderItem, LinkItem } from '@shared/schema'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import LinkTile from './LinkTile.vue'
 
 const auth = useAuthStore()
+const drag = useDragStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
 
@@ -20,7 +22,6 @@ const folder = computed<FolderItem | null>(() => {
 })
 
 const titleInput = ref('')
-const draggedChildId = ref<string | null>(null)
 
 watch(
   folder,
@@ -34,13 +35,20 @@ function commitTitle() {
   if (!folder.value || !ui.openFolderRef || !auth.canEdit) return
   if (titleInput.value.trim() && titleInput.value.trim() !== folder.value.title) {
     workspace.renameFolder(ui.openFolderRef.groupId, folder.value.id, titleInput.value)
+  } else {
+    titleInput.value = folder.value.title
   }
 }
 
-function onChildDrop(targetId: string) {
-  if (!folder.value || !ui.openFolderRef || !draggedChildId.value) return
-  workspace.reorderFolderChildren(ui.openFolderRef.groupId, folder.value.id, draggedChildId.value, targetId)
-  draggedChildId.value = null
+function onChildPointerDown(child: LinkItem, e: PointerEvent) {
+  if (!folder.value || !ui.openFolderRef || !auth.canEdit) return
+  drag.startPointerDown(e, {
+    source: 'folder',
+    groupId: ui.openFolderRef.groupId,
+    folderId: folder.value.id,
+    item: child,
+    anchorEl: e.currentTarget as HTMLElement,
+  })
 }
 </script>
 
@@ -48,40 +56,58 @@ function onChildDrop(targetId: string) {
   <Transition name="modal-fade">
     <div
       v-if="folder && ui.openFolderRef"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
+      class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/45 p-4 backdrop-blur-xl"
       @click.self="ui.closeFolder()"
     >
-      <div class="glass-panel w-full max-w-xl rounded-3xl p-6 shadow-2xl">
-        <div class="mb-5 flex items-center justify-between gap-3">
-          <input
-            v-model="titleInput"
-            type="text"
-            :readonly="!auth.canEdit"
-            class="ui-text flex-1 rounded-xl bg-transparent px-2 py-1 text-lg font-semibold outline-none transition focus:bg-black/6 dark:focus:bg-white/10"
-            @blur="commitTitle"
-            @keydown.enter="($event.target as HTMLInputElement).blur()"
-          />
-          <button
-            type="button"
-            aria-label="关闭文件夹"
-            class="ui-icon-btn flex h-8 w-8 items-center justify-center rounded-full"
-            @click="ui.closeFolder()"
-          >
-            <X class="h-4.5 w-4.5" />
-          </button>
-        </div>
+      <!-- 仿 go.itab.link：标题悬浮于磨砂卡片正上方居中，点击直接内联改名，无右上角关闭按钮 -->
+      <div class="mb-5 flex w-full max-w-lg justify-center">
+        <input
+          v-model="titleInput"
+          type="text"
+          maxlength="20"
+          :readonly="!auth.canEdit"
+          :title="auth.canEdit ? '点击直接修改文件夹名称，回车或点击外部保存' : folder.title"
+          class="w-full max-w-[300px] rounded-full bg-transparent px-4 py-1.5 text-center text-xl font-semibold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)] outline-none transition"
+          :class="
+            auth.canEdit
+              ? 'cursor-text hover:bg-black/20 focus:bg-black/40 focus:ring-1 focus:ring-white/30'
+              : 'cursor-default'
+          "
+          @blur="commitTitle"
+          @keydown.enter="($event.target as HTMLInputElement).blur()"
+        />
+      </div>
 
-        <div class="grid max-h-[60vh] grid-cols-4 gap-4 overflow-y-auto p-1 sm:grid-cols-5">
+      <!-- 居中圆角磨砂卡片（拖出卡片外部即自动收起回桌面） -->
+      <div
+        data-folder-card="true"
+        class="glass-panel w-full max-w-[540px] rounded-[28px] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.35)] transition-all duration-200"
+        :class="drag.exitingFolder ? 'scale-95 opacity-75' : ''"
+      >
+        <TransitionGroup
+          tag="div"
+          name="grid-move"
+          class="grid max-h-[58vh] grid-cols-4 gap-4 overflow-y-auto p-1 sm:grid-cols-5"
+        >
           <div
             v-for="child in folder.children"
             :key="child.id"
-            :draggable="auth.canEdit"
-            @dragstart="draggedChildId = child.id"
-            @dragover.prevent
-            @drop="onChildDrop(child.id)"
-            @dragend="draggedChildId = null"
+            data-drag-scope="folder"
+            :data-drag-item-id="child.id"
+            data-drag-item-type="link"
+            class="rounded-2xl transition-all"
+            @pointerdown="onChildPointerDown(child, $event)"
           >
+            <!-- 拖拽占位 -->
+            <div
+              v-if="drag.draggedItemId === child.id && drag.session?.source === 'folder'"
+              class="flex flex-col items-center justify-start"
+            >
+              <div class="h-14 w-14 rounded-2xl border border-white/25 bg-white/15 backdrop-blur-md" />
+            </div>
+
             <LinkTile
+              v-else
               :item="child"
               :group-id="ui.openFolderRef.groupId"
               :folder-id="folder.id"
@@ -90,6 +116,7 @@ function onChildDrop(targetId: string) {
 
           <button
             v-if="auth.canEdit"
+            key="__folder_add__"
             type="button"
             class="ui-text-secondary flex flex-col items-center justify-start gap-2 rounded-2xl p-1 text-center transition"
             @click="ui.openAddLinkModal('custom', folder.id)"
@@ -99,7 +126,11 @@ function onChildDrop(targetId: string) {
             </div>
             <span class="text-xs">添加网址</span>
           </button>
-        </div>
+        </TransitionGroup>
+
+        <p v-if="auth.canEdit" class="ui-text-muted mt-4 text-center text-[11px]">
+          拖动图标可排序 · 拖出弹窗外部自动放回桌面 · 点击空白处或 Esc 关闭
+        </p>
       </div>
     </div>
   </Transition>

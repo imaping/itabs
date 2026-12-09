@@ -204,3 +204,73 @@ input[type="checkbox"] {
 .drawer-right-leave-to .drawer-sheet {
   transform: translateX(100%);
 }
+
+/* ===== 仿 go.itab.link FLIP 拖拽实时让位 ===== */
+.grid-move-move {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 合并文件夹悬停高亮外框 (.will-folder) */
+.will-folder-ring {
+  transform: scale(1.1);
+  background: color-mix(in srgb, var(--accent-color) 24%, rgba(255, 255, 255, 0.2));
+  box-shadow:
+    0 0 0 2.5px var(--accent-color),
+    0 14px 32px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(14px);
+}
+
+/* ===== 编辑主页轻柔微抖动画 ===== */
+@keyframes icon-swing-a {
+  0%, 100% {
+    transform: rotate(-1.6deg);
+  }
+  50% {
+    transform: rotate(1.6deg);
+  }
+}
+
+@keyframes icon-swing-b {
+  0%, 100% {
+    transform: rotate(1.5deg);
+  }
+  50% {
+    transform: rotate(-1.5deg);
+  }
+}
+
+.icon-swing {
+  animation: icon-swing-a 0.28s ease-in-out infinite;
+}
+
+.icon-swing-alt {
+  animation: icon-swing-b 0.3s ease-in-out infinite;
+}
+
+/* ===== 整屏垂直滑动切组动画 ===== */
+.group-slide-down-enter-active,
+.group-slide-down-leave-active,
+.group-slide-up-enter-active,
+.group-slide-up-leave-active {
+  transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group-slide-down-enter-from {
+  opacity: 0;
+  transform: translateY(28px);
+}
+
+.group-slide-down-leave-to {
+  opacity: 0;
+  transform: translateY(-24px);
+}
+
+.group-slide-up-enter-from {
+  opacity: 0;
+  transform: translateY(-28px);
+}
+
+.group-slide-up-leave-to {
+  opacity: 0;
+  transform: translateY(24px);
+}

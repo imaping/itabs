@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Check, Download, Loader2, Sliders, Trash2, Upload, X } from 'lucide-vue-next'
+import { Check, Download, Loader2, Sliders, Trash2, Upload } from 'lucide-vue-next'
 import { PRESET_GRADIENTS } from '@shared/presets'
 import type { BingWallpaperItem, MediaAssetSummary } from '@shared/schema'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -170,14 +170,6 @@ function onMaskChange(e: Event) {
             >
               <Download class="h-3.5 w-3.5" />
               下载壁纸
-            </button>
-            <button
-              type="button"
-              aria-label="关闭壁纸库"
-              class="ui-icon-btn flex h-8 w-8 items-center justify-center rounded-full"
-              @click="ui.showWallpaperModal = false"
-            >
-              <X class="h-4.5 w-4.5" />
             </button>
           </div>
         </div>

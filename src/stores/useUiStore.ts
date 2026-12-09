@@ -1,6 +1,6 @@
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-import type { FolderItem, LinkItem, NavGroup } from '@shared/schema'
+import type { FolderItem, GridSize, LinkItem, NavGroup } from '@shared/schema'
 
 export interface ContextMenuItem {
   label: string
@@ -10,6 +10,17 @@ export interface ContextMenuItem {
   divider?: boolean
   disabled?: boolean
   action?: () => void
+  // 横向紧凑布局切换药丸（仿 go.itab.link）
+  layoutRow?: {
+    active: GridSize
+    options: Array<{ size: GridSize; label: string; action: () => void }>
+  }
+  // 行内右侧快捷小图标按钮（如「更换壁纸」行右侧直接附带「下载壁纸」）
+  inlineActions?: Array<{
+    icon: string
+    title: string
+    action: () => void
+  }>
 }
 
 export interface ToastMessage {
@@ -22,6 +33,8 @@ export type AddModalMode = 'catalog' | 'custom' | 'edit'
 
 export const useUiStore = defineStore('ui', () => {
   const activeGroupId = ref<string>(localStorage.getItem('mytab_active_group') || 'group-home')
+  const groupSlideDirection = ref<'down' | 'up'>('down')
+  const isEditHomeMode = ref(false)
 
   // 各类弹窗控制
   const showAddModal = ref(false)
@@ -66,9 +79,20 @@ export const useUiStore = defineStore('ui', () => {
     }, duration)
   }
 
-  function setActiveGroup(groupId: string) {
+  function setActiveGroup(groupId: string, direction?: 'down' | 'up') {
+    if (direction) {
+      groupSlideDirection.value = direction
+    }
     activeGroupId.value = groupId
     localStorage.setItem('mytab_active_group', groupId)
+  }
+
+  function enterEditHomeMode() {
+    isEditHomeMode.value = true
+  }
+
+  function exitEditHomeMode() {
+    isEditHomeMode.value = false
   }
 
   function openAddLinkModal(mode: AddModalMode = 'catalog', targetFolderId?: string) {
@@ -163,6 +187,10 @@ export const useUiStore = defineStore('ui', () => {
       closeContextMenu()
       return true
     }
+    if (isEditHomeMode.value) {
+      exitEditHomeMode()
+      return true
+    }
     if (showQuickSearch.value) {
       showQuickSearch.value = false
       return true
@@ -204,6 +232,8 @@ export const useUiStore = defineStore('ui', () => {
 
   return {
     activeGroupId,
+    groupSlideDirection,
+    isEditHomeMode,
     showAddModal,
     addModalMode,
     editingLink,
@@ -221,6 +251,8 @@ export const useUiStore = defineStore('ui', () => {
     toasts,
     notify,
     setActiveGroup,
+    enterEditHomeMode,
+    exitEditHomeMode,
     openAddLinkModal,
     openEditLinkModal,
     openFolder,

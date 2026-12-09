@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { CornerDownLeft, Folder, Search, X } from 'lucide-vue-next'
+import { CornerDownLeft, Folder, Search } from 'lucide-vue-next'
 import SiteIcon from '@/components/nav/SiteIcon.vue'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
@@ -94,14 +94,9 @@ function onKeyDown(e: KeyboardEvent) {
             class="ui-text flex-1 bg-transparent text-sm outline-none placeholder:text-[color:var(--ui-text-muted)]"
             @keydown="onKeyDown"
           />
-          <button
-            type="button"
-            aria-label="关闭全局快搜"
-            class="ui-icon-btn rounded-lg p-1"
-            @click="ui.showQuickSearch = false"
-          >
-            <X class="h-4 w-4" />
-          </button>
+          <kbd class="ui-surface ui-text-muted rounded-lg px-2 py-0.5 text-[10px] font-medium">
+            ESC
+          </kbd>
         </div>
 
         <div class="max-h-[52vh] overflow-y-auto p-2">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Loader2, Lock, LogOut, ShieldCheck, Unlock, X } from 'lucide-vue-next'
+import { Loader2, Lock, LogOut, ShieldCheck, Unlock } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
@@ -52,14 +52,7 @@ async function handleLogout() {
               {{ auth.canEdit ? '个人编辑模式已解锁' : '解锁编辑权限' }}
             </h2>
           </div>
-          <button
-            type="button"
-            aria-label="关闭认证弹窗"
-            class="ui-icon-btn flex h-8 w-8 items-center justify-center rounded-full"
-            @click="ui.showAuthModal = false"
-          >
-            <X class="h-4 w-4" />
-          </button>
+          <span class="ui-text-muted text-[11px]">ESC 关闭</span>
         </div>
 
         <div v-if="auth.canEdit" class="space-y-4">

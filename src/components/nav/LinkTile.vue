@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { LinkItem } from '@shared/schema'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import SiteIcon from './SiteIcon.vue'
@@ -13,6 +14,7 @@ const props = defineProps<{
 }>()
 
 const auth = useAuthStore()
+const drag = useDragStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
 
@@ -36,6 +38,8 @@ const hostLabel = computed(() => {
 })
 
 function openLink(forceNewTab = false) {
+  if (drag.shouldSuppressClick()) return
+  if (ui.isEditHomeMode && !props.folderId) return
   const shouldNewTab = forceNewTab || (props.item.openInNewTab ?? iconCfg.value.openInNewTab)
   if (shouldNewTab) {
     window.open(props.item.url, '_blank', 'noopener,noreferrer')
@@ -70,24 +74,20 @@ function onContextMenu(e: MouseEvent) {
       items.push(
         { label: '—', divider: true },
         {
-          label: `切换规格：1×1 ${props.item.size === '1x1' ? '✓' : ''}`,
-          icon: 'LayoutGrid',
-          action: () => workspace.setItemSize(props.groupId, props.item.id, '1x1'),
-        },
-        {
-          label: `切换规格：2×1 横卡 ${props.item.size === '2x1' ? '✓' : ''}`,
-          icon: 'Columns2',
-          action: () => workspace.setItemSize(props.groupId, props.item.id, '2x1'),
-        },
-        {
-          label: `切换规格：2×2 大卡 ${props.item.size === '2x2' ? '✓' : ''}`,
-          icon: 'Square',
-          action: () => workspace.setItemSize(props.groupId, props.item.id, '2x2'),
+          label: '布局尺寸',
+          layoutRow: {
+            active: props.item.size,
+            options: [
+              { size: '1x1', label: '1×1', action: () => workspace.setItemSize(props.groupId, props.item.id, '1x1') },
+              { size: '2x1', label: '2×1', action: () => workspace.setItemSize(props.groupId, props.item.id, '2x1') },
+              { size: '2x2', label: '2×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '2x2') },
+            ],
+          },
         },
       )
     } else {
       items.push({
-        label: '移出文件夹到桌面',
+        label: '移出到桌面',
         icon: 'FolderOutput',
         action: () => workspace.extractFromFolder(props.groupId, props.folderId!, props.item.id),
       })
@@ -108,17 +108,26 @@ function onContextMenu(e: MouseEvent) {
     items.push(
       { label: '—', divider: true },
       {
-        label: '编辑网址',
+        label: '编辑图标',
         icon: 'Pencil',
         action: () => ui.openEditLinkModal(props.groupId, props.item, props.folderId),
       },
-      {
-        label: '删除',
-        icon: 'Trash2',
-        danger: true,
-        action: () => workspace.deleteItem(props.groupId, props.item.id, props.folderId),
-      },
     )
+
+    if (!props.folderId) {
+      items.push({
+        label: ui.isEditHomeMode ? '退出编辑主页' : '编辑主页',
+        icon: 'SlidersHorizontal',
+        action: () => (ui.isEditHomeMode ? ui.exitEditHomeMode() : ui.enterEditHomeMode()),
+      })
+    }
+
+    items.push({
+      label: '删除',
+      icon: 'Trash2',
+      danger: true,
+      action: () => workspace.deleteItem(props.groupId, props.item.id, props.folderId),
+    })
   }
 
   ui.openContextMenu(e, items)
@@ -155,7 +164,7 @@ function onContextMenu(e: MouseEvent) {
     </span>
   </button>
 
-  <!-- 2x1 横向信息卡片：高度严格对齐 1x1 图标框，顶底齐平 -->
+  <!-- 2x1 横向信息卡片：高度严格对齐 1x1 图标框 -->
   <button
     v-else-if="item.size === '2x1'"
     type="button"
@@ -195,7 +204,7 @@ function onContextMenu(e: MouseEvent) {
     </span>
   </button>
 
-  <!-- 2x2 强调大图卡：顶齐第一行图标，底齐第二行图标 -->
+  <!-- 2x2 强调大图卡 -->
   <button
     v-else
     type="button"

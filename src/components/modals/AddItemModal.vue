@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { Compass, Loader2, Plus, Sparkles, Upload, Wand2, X } from 'lucide-vue-next'
+import { Compass, Loader2, Plus, Sparkles, Upload, Wand2 } from 'lucide-vue-next'
 import { ICON_BG_PALETTE, SITE_CATALOG, type CatalogSite } from '@shared/presets'
 import type { GridSize, LinkItem } from '@shared/schema'
 import SiteIcon from '@/components/nav/SiteIcon.vue'
@@ -251,14 +251,7 @@ function saveCustom(continueAdding = false) {
               </option>
             </select>
           </div>
-          <button
-            type="button"
-            aria-label="关闭添加网址弹窗"
-            class="ui-icon-btn flex h-8 w-8 items-center justify-center rounded-full"
-            @click="ui.showAddModal = false"
-          >
-            <X class="h-4.5 w-4.5" />
-          </button>
+          <span class="ui-text-muted hidden text-[11px] sm:inline">点击空白或 ESC 关闭</span>
         </div>
 
         <!-- 主体 -->

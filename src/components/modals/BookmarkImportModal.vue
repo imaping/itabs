@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { CheckSquare, FileUp, Square, X } from 'lucide-vue-next'
+import { CheckSquare, FileUp, Square } from 'lucide-vue-next'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { parseBookmarksHtml, type ParsedBookmarkGroup } from '@/utils/bookmarks'
@@ -60,14 +60,7 @@ function confirmImport() {
       <div class="glass-panel flex max-h-[82vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl shadow-2xl">
         <div class="ui-border flex items-center justify-between border-b px-6 py-4">
           <h2 class="ui-text text-base font-semibold">导入浏览器书签 (HTML)</h2>
-          <button
-            type="button"
-            aria-label="关闭书签导入弹窗"
-            class="ui-icon-btn flex h-8 w-8 items-center justify-center rounded-full"
-            @click="ui.showBookmarkImportModal = false"
-          >
-            <X class="h-4 w-4" />
-          </button>
+          <span class="ui-text-muted text-[11px]">点击空白或 ESC 关闭</span>
         </div>
 
         <div class="flex-1 space-y-4 overflow-y-auto p-6">

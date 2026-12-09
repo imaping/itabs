@@ -22,6 +22,11 @@ const sidebarCfg = computed(() => workspace.settings.sidebar)
 const draggedIndex = ref<number | null>(null)
 const dragOverIndex = ref<number | null>(null)
 
+function selectGroup(groupId: string, targetIdx: number) {
+  const curIdx = workspace.groups.findIndex((g) => g.id === ui.activeGroupId)
+  ui.setActiveGroup(groupId, targetIdx >= curIdx ? 'down' : 'up')
+}
+
 function onGroupContextMenu(e: MouseEvent, groupId: string) {
   const group = workspace.groups.find((g) => g.id === groupId)
   if (!group) return
@@ -132,7 +137,7 @@ const syncDotColor = computed(() => {
           dragOverIndex === index ? 'ring-2 ring-indigo-400' : '',
         ]"
         :title="`${group.name} (Alt+${index + 1})`"
-        @click="ui.setActiveGroup(group.id)"
+        @click="selectGroup(group.id, index)"
         @contextmenu="onGroupContextMenu($event, group.id)"
         @dragstart="onGroupDragStart(index, $event)"
         @dragover="onGroupDragOver(index, $event)"

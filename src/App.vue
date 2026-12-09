@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Copy, LayoutGrid, Leaf, Loader2, Lock, RefreshCw } from 'lucide-vue-next'
 import BlurAdjustBar from '@/components/common/BlurAdjustBar.vue'
 import ContextMenu from '@/components/common/ContextMenu.vue'
+import DragGhost from '@/components/common/DragGhost.vue'
 import ToastContainer from '@/components/common/ToastContainer.vue'
 import ClockHeader from '@/components/layout/ClockHeader.vue'
 import SearchBar from '@/components/layout/SearchBar.vue'
@@ -87,7 +88,20 @@ async function copyQuote() {
   }
 }
 
+function onDesktopClick() {
+  if (ui.isEditHomeMode) {
+    ui.exitEditHomeMode()
+  }
+}
+
+function getCurrentWallpaperDownloadUrl(): string {
+  const wp = workspace.settings.wallpaper
+  if (wp.mode === 'bing' || wp.mode === 'url' || wp.mode === 'r2') return wp.value || ''
+  return ''
+}
+
 function onDesktopContextMenu(e: MouseEvent) {
+  const downloadUrl = getCurrentWallpaperDownloadUrl()
   const items: ContextMenuItem[] = [
     {
       label: '全局快搜书签',
@@ -100,10 +114,19 @@ function onDesktopContextMenu(e: MouseEvent) {
     {
       label: '更换壁纸',
       icon: 'Image',
-      shortcut: 'Ctrl+G',
+      shortcut: downloadUrl ? undefined : 'Ctrl+G',
       action: () => {
         ui.showWallpaperModal = true
       },
+      inlineActions: downloadUrl
+        ? [
+            {
+              icon: 'Download',
+              title: '下载当前壁纸',
+              action: () => window.open(downloadUrl, '_blank', 'noopener,noreferrer'),
+            },
+          ]
+        : undefined,
     },
     {
       label: '模糊度与遮罩调节',
@@ -127,9 +150,9 @@ function onDesktopContextMenu(e: MouseEvent) {
         action: () => ui.openAddLinkModal('custom'),
       },
       {
-        label: '新建桌面文件夹',
-        icon: 'FolderPlus',
-        action: () => workspace.createFolder(ui.activeGroupId, '新文件夹'),
+        label: ui.isEditHomeMode ? '退出编辑主页' : '编辑主页',
+        icon: 'SlidersHorizontal',
+        action: () => (ui.isEditHomeMode ? ui.exitEditHomeMode() : ui.enterEditHomeMode()),
       },
       { label: '—', divider: true },
     )
@@ -190,7 +213,8 @@ function onGlobalKeyDown(e: KeyboardEvent) {
     const idx = Number(e.key) - 1
     if (workspace.groups[idx]) {
       e.preventDefault()
-      ui.setActiveGroup(workspace.groups[idx].id)
+      const curIdx = workspace.groups.findIndex((g) => g.id === ui.activeGroupId)
+      ui.setActiveGroup(workspace.groups[idx].id, idx >= curIdx ? 'down' : 'up')
     }
   }
 }
@@ -218,7 +242,7 @@ function onDesktopWheel(e: WheelEvent) {
   const idx = groups.findIndex((g) => g.id === ui.activeGroupId)
   const delta = e.deltaY > 0 ? 1 : -1
   const nextIdx = (idx + delta + groups.length) % groups.length
-  ui.setActiveGroup(groups[nextIdx].id)
+  ui.setActiveGroup(groups[nextIdx].id, delta > 0 ? 'down' : 'up')
 }
 
 onMounted(async () => {
@@ -285,6 +309,7 @@ onUnmounted(() => {
       <main
         class="flex h-full w-full flex-col overflow-y-auto px-5 transition-all duration-300 sm:px-10"
         :style="mainPaddingStyle"
+        @click="onDesktopClick"
         @contextmenu="onDesktopContextMenu"
         @wheel="onDesktopWheel"
       >
@@ -351,6 +376,7 @@ onUnmounted(() => {
     <AuthModal />
     <BookmarkImportModal />
     <BlurAdjustBar />
+    <DragGhost />
     <ContextMenu />
     <ToastContainer />
   </div>

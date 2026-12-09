@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { X } from 'lucide-vue-next'
 import { GROUP_ICON_OPTIONS } from '@shared/presets'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
@@ -55,14 +54,7 @@ function submit() {
           <h2 class="ui-text text-base font-semibold">
             {{ ui.editingGroup ? '编辑分组' : '新建分组' }}
           </h2>
-          <button
-            type="button"
-            aria-label="关闭分组弹窗"
-            class="ui-icon-btn flex h-8 w-8 items-center justify-center rounded-full"
-            @click="ui.showGroupModal = false"
-          >
-            <X class="h-4 w-4" />
-          </button>
+          <span class="ui-text-muted text-[11px]">ESC 关闭</span>
         </div>
 
         <div class="space-y-4">
