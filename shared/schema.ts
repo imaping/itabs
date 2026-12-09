@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const GridSizeSchema = z.enum(['1x1', '2x1', '2x2'])
+export const GridSizeSchema = z.enum(['1x1', '2x1', '1x2', '2x2', '4x2'])
 export type GridSize = z.infer<typeof GridSizeSchema>
 
 export const LinkIconConfigSchema = z.object({
@@ -188,4 +188,52 @@ export interface SiteMetaResult {
   description?: string
   favicon?: string
   bgColor?: string
+}
+
+export interface WeatherLocation {
+  name: string
+  admin1?: string
+  country?: string
+  latitude: number
+  longitude: number
+  timezone?: string
+}
+
+export interface WeatherHourlyItem {
+  time: string
+  temperature: number
+  weatherCode: number
+  precipitationProbability: number
+}
+
+export interface WeatherDailyItem {
+  date: string
+  weatherCode: number
+  tempMax: number
+  tempMin: number
+  precipitationProbabilityMax: number
+  sunrise?: string
+  sunset?: string
+}
+
+export interface WeatherForecastResponse {
+  location: WeatherLocation
+  updatedAt: number
+  current: {
+    temperature: number
+    apparentTemperature: number
+    humidity: number
+    pressure: number
+    windSpeed: number
+    windDirection: number
+    weatherCode: number
+    isDay: boolean
+    precipitation: number
+  }
+  aqi?: {
+    usAqi: number
+    pm25?: number
+  }
+  hourly: WeatherHourlyItem[]
+  daily: WeatherDailyItem[]
 }

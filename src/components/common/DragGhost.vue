@@ -1,22 +1,40 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import {
+  computeGridMetrics,
+  getTileVisualHeight,
+  getTileVisualRadius,
+  getTileVisualWidth,
+} from '@shared/grid'
 import SiteIcon from '@/components/nav/SiteIcon.vue'
 import { useDragStore } from '@/stores/useDragStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
+import { getWidget, resolveWidgetConfig } from '@/widgets/registry'
 
 const drag = useDragStore()
 const workspace = useWorkspaceStore()
 
 const iconCfg = computed(() => workspace.settings.icon)
+const metrics = computed(() => computeGridMetrics(iconCfg.value))
 const computedRadius = computed(() => (iconCfg.value.style === 'circle' ? 9999 : iconCfg.value.radius))
 
 const ghostStyle = computed(() => {
   const s = drag.session
   if (!s) return {}
   return {
-    transform: `translate3d(${s.ghostX}px, ${s.ghostY}px, 0) scale(1.06)`,
+    transform: `translate3d(${s.ghostX}px, ${s.ghostY}px, 0) scale(1.04)`,
     width: `${s.width}px`,
   }
+})
+
+const draggedWidgetDef = computed(() => {
+  if (!drag.draggedWidget) return undefined
+  return getWidget(drag.draggedWidget.widgetId)
+})
+
+const draggedWidgetConfig = computed(() => {
+  if (!drag.draggedWidget || !draggedWidgetDef.value) return {}
+  return resolveWidgetConfig(draggedWidgetDef.value, drag.draggedWidget.config)
 })
 </script>
 
@@ -63,23 +81,24 @@ const ghostStyle = computed(() => {
         </div>
       </div>
 
-      <!-- 拖拽 2x2 大卡 -->
+      <!-- 拖拽大卡链接 -->
       <div
         v-else-if="drag.draggedLink"
-        class="glass-tile flex w-full flex-col items-center justify-center gap-2 border border-white/30 bg-slate-900/72 p-4 text-center text-white shadow-[0_18px_36px_rgba(0,0,0,0.45)]"
+        class="glass-tile flex flex-col items-center justify-center gap-2 border border-white/30 bg-slate-900/72 p-4 text-center text-white shadow-[0_18px_36px_rgba(0,0,0,0.45)]"
         :style="{
-          height: `${iconCfg.size * 2 + 36}px`,
-          borderRadius: `${Math.max(20, iconCfg.radius)}px`,
+          width: getTileVisualWidth(drag.draggedLink.size, metrics),
+          height: `${getTileVisualHeight(drag.draggedLink.size, metrics)}px`,
+          borderRadius: `${getTileVisualRadius(drag.draggedLink.size, metrics)}px`,
         }"
       >
         <SiteIcon
           :icon="drag.draggedLink.icon"
           :title="drag.draggedLink.title"
           :url="drag.draggedLink.url"
-          :size-px="64"
+          :size-px="drag.draggedLink.size === '1x2' ? 44 : 64"
           :radius-px="computedRadius"
         />
-        <div class="truncate text-sm font-semibold">{{ drag.draggedLink.title }}</div>
+        <div class="max-w-full truncate text-sm font-semibold">{{ drag.draggedLink.title }}</div>
       </div>
 
       <!-- 拖拽文件夹 -->
@@ -106,6 +125,33 @@ const ghostStyle = computed(() => {
             :radius-px="5"
             compact
           />
+        </div>
+      </div>
+
+      <!-- 拖拽小组件：真实渲染对应卡片 -->
+      <div
+        v-else-if="drag.draggedWidget"
+        class="overflow-hidden shadow-[0_20px_42px_rgba(0,0,0,0.5)]"
+        :style="{
+          width: getTileVisualWidth(drag.draggedWidget.size, metrics),
+          height: `${getTileVisualHeight(drag.draggedWidget.size, metrics)}px`,
+          borderRadius: `${getTileVisualRadius(drag.draggedWidget.size, metrics)}px`,
+        }"
+      >
+        <component
+          :is="draggedWidgetDef.cardComponent"
+          v-if="draggedWidgetDef"
+          :item="drag.draggedWidget"
+          :size="drag.draggedWidget.size"
+          :config="draggedWidgetConfig"
+          :can-edit="false"
+          preview
+        />
+        <div
+          v-else
+          class="glass-tile flex h-full w-full items-center justify-center border border-white/25 bg-slate-900/70 text-xs text-white"
+        >
+          {{ drag.draggedWidget.title || drag.draggedWidget.widgetId }}
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import type { FolderItem, GridItem, LinkItem } from '@shared/schema'
+import type { FolderItem, GridItem, LinkItem, WidgetItem } from '@shared/schema'
 import { useAuthStore } from './useAuthStore'
 import { useUiStore } from './useUiStore'
 import { useWorkspaceStore } from './useWorkspaceStore'
@@ -234,7 +234,7 @@ export const useDragStore = defineStore('drag', () => {
     }
 
     const targetId = targetEl.getAttribute('data-drag-item-id')!
-    const targetType = targetEl.getAttribute('data-drag-item-type') as 'link' | 'folder' | null
+    const targetType = targetEl.getAttribute('data-drag-item-type') as 'link' | 'folder' | 'widget' | null
     const rect = targetEl.getBoundingClientRect()
     const relX = (clientX - rect.left) / Math.max(1, rect.width)
     const relY = (clientY - rect.top) / Math.max(1, rect.height)
@@ -408,6 +408,9 @@ export const useDragStore = defineStore('drag', () => {
   const draggedFolder = computed<FolderItem | null>(() =>
     session.value?.item.type === 'folder' ? session.value.item : null,
   )
+  const draggedWidget = computed<WidgetItem | null>(() =>
+    session.value?.item.type === 'widget' ? session.value.item : null,
+  )
 
   return {
     session,
@@ -415,6 +418,7 @@ export const useDragStore = defineStore('drag', () => {
     draggedItemId,
     draggedLink,
     draggedFolder,
+    draggedWidget,
     mergeTargetId,
     mergeTargetType,
     exitingFolder,

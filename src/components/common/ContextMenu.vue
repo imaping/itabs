@@ -2,6 +2,10 @@
 import { onMounted, onUnmounted, type Component } from 'vue'
 import {
   ArrowRightLeft,
+  Blocks,
+  Calendar,
+  Clock,
+  CloudSun,
   CloudUpload,
   Columns2,
   Copy,
@@ -14,12 +18,15 @@ import {
   LayoutGrid,
   Leaf,
   Lock,
+  Maximize2,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   Sliders,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Trash2,
   Ungroup,
@@ -30,6 +37,10 @@ const ui = useUiStore()
 
 const MENU_ICONS: Record<string, Component> = {
   ArrowRightLeft,
+  Blocks,
+  Calendar,
+  Clock,
+  CloudSun,
   CloudUpload,
   Columns2,
   Copy,
@@ -42,12 +53,15 @@ const MENU_ICONS: Record<string, Component> = {
   LayoutGrid,
   Leaf,
   Lock,
+  Maximize2,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   Sliders,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Trash2,
   Ungroup,
@@ -72,7 +86,7 @@ onUnmounted(() => {
   <Teleport to="body">
     <div
       v-if="ui.contextMenu.visible"
-      class="glass-panel fixed z-[100] min-w-[216px] rounded-2xl p-1.5 text-sm shadow-[0_14px_40px_rgba(0,0,0,0.32)]"
+      class="glass-panel fixed z-[100] min-w-[236px] rounded-2xl p-1.5 text-sm shadow-[0_14px_40px_rgba(0,0,0,0.32)]"
       :style="{ left: `${ui.contextMenu.x}px`, top: `${ui.contextMenu.y}px` }"
       @click.stop
       @contextmenu.prevent
@@ -87,12 +101,12 @@ onUnmounted(() => {
             <LayoutGrid class="h-3.5 w-3.5" />
             <span>{{ item.label }}</span>
           </div>
-          <div class="flex gap-1.5">
+          <div class="flex gap-1">
             <button
               v-for="opt in item.layoutRow.options"
               :key="opt.size"
               type="button"
-              class="flex-1 rounded-lg px-2 py-1 text-center text-[11px] font-medium transition"
+              class="flex-1 rounded-lg px-1.5 py-1 text-center text-[11px] font-medium whitespace-nowrap transition"
               :class="item.layoutRow.active === opt.size ? 'ui-btn-accent shadow-sm' : 'ui-btn-secondary'"
               @click="opt.action(); ui.closeContextMenu()"
             >

@@ -18,6 +18,7 @@ import SettingsModal from '@/components/modals/SettingsModal.vue'
 import WallpaperModal from '@/components/modals/WallpaperModal.vue'
 import FolderModal from '@/components/nav/FolderModal.vue'
 import NavGrid from '@/components/nav/NavGrid.vue'
+import WidgetModalHost from '@/widgets/WidgetModalHost.vue'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
@@ -145,9 +146,9 @@ function onDesktopContextMenu(e: MouseEvent) {
   if (auth.canEdit) {
     items.unshift(
       {
-        label: '添加网址图标',
+        label: '添加图标 / 小组件',
         icon: 'Plus',
-        action: () => ui.openAddLinkModal('custom'),
+        action: () => ui.openAddLinkModal('widgets'),
       },
       {
         label: ui.isEditHomeMode ? '退出编辑主页' : '编辑主页',
@@ -226,7 +227,8 @@ function onDesktopWheel(e: WheelEvent) {
     ui.showSettingsModal ||
     ui.showWallpaperModal ||
     ui.showQuickSearch ||
-    ui.openFolderRef
+    ui.openFolderRef ||
+    ui.activeWidgetModal
   ) {
     return
   }
@@ -368,6 +370,7 @@ onUnmounted(() => {
 
     <!-- 弹窗与抽屉浮层 -->
     <FolderModal />
+    <WidgetModalHost />
     <AddItemModal />
     <QuickSearchModal />
     <GroupModal />

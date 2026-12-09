@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { Compass, Loader2, Plus, RefreshCw, Sparkles, Upload, Wand2 } from 'lucide-vue-next'
+import { Blocks, Compass, Loader2, Plus, RefreshCw, Sparkles, Upload, Wand2 } from 'lucide-vue-next'
 import { findBrandByUrl } from '@shared/brands'
 import { buildIconProxyUrl, normalizeSiteOrigin } from '@shared/icon'
 import { ICON_BG_PALETTE, SITE_CATALOG, type CatalogSite } from '@shared/presets'
 import type { GridSize, LinkIconConfig, LinkItem } from '@shared/schema'
 import SiteIcon from '@/components/nav/SiteIcon.vue'
+import WidgetStorePanel from '@/components/modals/WidgetStorePanel.vue'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { api } from '@/utils/api'
@@ -14,7 +15,7 @@ import { clearIconStatus } from '@/utils/iconCache'
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
 
-const activeTab = ref<'custom' | 'catalog'>('custom')
+const activeTab = ref<'widgets' | 'catalog' | 'custom'>('widgets')
 const targetGroupId = ref(ui.activeGroupId)
 const catalogCategory = ref('全部')
 const catalogQuery = ref('')
@@ -143,7 +144,16 @@ watch(
         form.uploadedSrc = ''
       }
     } else {
-      activeTab.value = ui.addModalMode === 'catalog' ? 'catalog' : 'custom'
+      if (ui.editingLink?.folderId) {
+        activeTab.value = ui.addModalMode === 'catalog' ? 'catalog' : 'custom'
+      } else {
+        activeTab.value =
+          ui.addModalMode === 'catalog'
+            ? 'catalog'
+            : ui.addModalMode === 'custom'
+              ? 'custom'
+              : 'widgets'
+      }
       resetForm()
     }
   },
@@ -453,12 +463,12 @@ function saveCustom(continueAdding = false) {
       @click.self="ui.showAddModal = false"
       @paste="onModalPaste"
     >
-      <div class="glass-panel flex max-h-[86vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl shadow-2xl">
+      <div class="glass-panel flex max-h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl shadow-2xl">
         <!-- 头部 -->
         <div class="ui-border flex items-center justify-between border-b px-6 py-4">
           <div class="flex items-center gap-3">
             <h2 class="ui-text text-base font-semibold">
-              {{ isEditMode ? '编辑图标' : '添加图标' }}
+              {{ isEditMode ? '编辑图标' : targetFolderId ? '添加网址到文件夹' : '添加图标与小组件' }}
             </h2>
             <select
               v-if="!isEditMode && !targetFolderId"
@@ -480,13 +490,14 @@ function saveCustom(continueAdding = false) {
             class="ui-border flex shrink-0 gap-1 border-b p-3 sm:w-40 sm:flex-col sm:border-r sm:border-b-0"
           >
             <button
+              v-if="!targetFolderId"
               type="button"
               class="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition"
-              :class="activeTab === 'custom' ? 'ui-btn-accent' : 'ui-btn-secondary bg-transparent'"
-              @click="activeTab = 'custom'"
+              :class="activeTab === 'widgets' ? 'ui-btn-accent' : 'ui-btn-secondary bg-transparent'"
+              @click="activeTab = 'widgets'"
             >
-              <Sparkles class="h-4 w-4" />
-              自定义图标
+              <Blocks class="h-4 w-4" />
+              小组件
             </button>
             <button
               type="button"
@@ -495,13 +506,28 @@ function saveCustom(continueAdding = false) {
               @click="activeTab = 'catalog'"
             >
               <Compass class="h-4 w-4" />
-              常用精选
+              网址导航
+            </button>
+            <button
+              type="button"
+              class="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition"
+              :class="activeTab === 'custom' ? 'ui-btn-accent' : 'ui-btn-secondary bg-transparent'"
+              @click="activeTab = 'custom'"
+            >
+              <Sparkles class="h-4 w-4" />
+              自定义图标
             </button>
           </div>
 
           <div class="min-h-0 flex-1 overflow-y-auto p-5">
+            <!-- 小组件商店 -->
+            <WidgetStorePanel
+              v-if="activeTab === 'widgets' && !isEditMode && !targetFolderId"
+              :target-group-id="targetGroupId"
+            />
+
             <!-- 常用精选 -->
-            <div v-if="activeTab === 'catalog' && !isEditMode" class="space-y-4">
+            <div v-else-if="activeTab === 'catalog' && !isEditMode" class="space-y-4">
               <div class="flex flex-wrap items-center gap-2">
                 <input
                   v-model="catalogQuery"

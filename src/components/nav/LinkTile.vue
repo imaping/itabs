@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { computeGridMetrics, getTileVisualHeight, getTileVisualRadius, getTileVisualWidth } from '@shared/grid'
 import type { LinkItem } from '@shared/schema'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useDragStore } from '@/stores/useDragStore'
@@ -19,15 +20,15 @@ const ui = useUiStore()
 const workspace = useWorkspaceStore()
 
 const iconCfg = computed(() => workspace.settings.icon)
+const metrics = computed(() => computeGridMetrics(iconCfg.value))
 
 const computedRadius = computed(() => {
   return iconCfg.value.style === 'circle' ? 9999 : iconCfg.value.radius
 })
 
-const rowGap = computed(() => Math.max(12, Math.round(iconCfg.value.gap * 0.85)))
-const labelArea = computed(() => (iconCfg.value.showLabel ? 28 : 0))
-const cellHeight = computed(() => iconCfg.value.size + labelArea.value)
-const card2x2Height = computed(() => cellHeight.value + rowGap.value + iconCfg.value.size)
+const cardVisualHeight = computed(() => getTileVisualHeight(props.item.size, metrics.value))
+const cardVisualWidth = computed(() => getTileVisualWidth(props.item.size, metrics.value))
+const cardVisualRadius = computed(() => getTileVisualRadius(props.item.size, metrics.value))
 
 const hostLabel = computed(() => {
   try {
@@ -80,7 +81,9 @@ function onContextMenu(e: MouseEvent) {
             options: [
               { size: '1x1', label: '1×1', action: () => workspace.setItemSize(props.groupId, props.item.id, '1x1') },
               { size: '2x1', label: '2×1', action: () => workspace.setItemSize(props.groupId, props.item.id, '2x1') },
+              { size: '1x2', label: '1×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '1x2') },
               { size: '2x2', label: '2×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '2x2') },
+              { size: '4x2', label: '4×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '4x2') },
             ],
           },
         },
@@ -204,7 +207,7 @@ function onContextMenu(e: MouseEvent) {
     </span>
   </button>
 
-  <!-- 2x2 强调大图卡 -->
+  <!-- 1x2 / 2x2 / 4x2 大图卡 -->
   <button
     v-else
     type="button"
@@ -215,22 +218,29 @@ function onContextMenu(e: MouseEvent) {
     @contextmenu="onContextMenu"
   >
     <div
-      class="glass-tile flex w-full flex-col items-center justify-center gap-2.5 border border-white/18 bg-slate-900/42 p-4 text-white shadow-[0_8px_24px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.14)] transition duration-200 group-hover:-translate-y-0.5 group-hover:border-white/32 group-hover:bg-slate-900/56"
+      class="glass-tile flex flex-col items-center justify-center gap-2 border border-white/18 bg-slate-900/42 text-white shadow-[0_8px_24px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.14)] transition duration-200 group-hover:-translate-y-0.5 group-hover:border-white/32 group-hover:bg-slate-900/56"
+      :class="item.size === '1x2' ? 'px-1.5 py-3' : 'p-4'"
       :style="{
-        height: `${card2x2Height}px`,
-        borderRadius: `${Math.max(20, iconCfg.radius)}px`,
+        width: cardVisualWidth,
+        height: `${cardVisualHeight}px`,
+        borderRadius: `${cardVisualRadius}px`,
       }"
     >
       <SiteIcon
         :icon="item.icon"
         :title="item.title"
         :url="item.url"
-        :size-px="Math.min(72, Math.round(iconCfg.size * 1.05))"
+        :size-px="item.size === '1x2' ? Math.max(36, Math.round(iconCfg.size * 0.68)) : Math.min(72, Math.round(iconCfg.size * 1.05))"
         :radius-px="computedRadius"
       />
       <div class="w-full px-1">
-        <div class="truncate text-sm font-semibold text-white">{{ item.title }}</div>
-        <div class="mt-0.5 line-clamp-2 text-xs text-white/65">
+        <div class="truncate font-semibold text-white" :class="item.size === '1x2' ? 'text-xs' : 'text-sm'">
+          {{ item.title }}
+        </div>
+        <div
+          v-if="item.size !== '1x2'"
+          class="mt-0.5 line-clamp-2 text-xs text-white/65"
+        >
           {{ item.description || hostLabel }}
         </div>
       </div>

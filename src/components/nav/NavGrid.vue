@@ -1,11 +1,20 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Plus, X } from 'lucide-vue-next'
+import { X } from 'lucide-vue-next'
+import {
+  computeGridMetrics,
+  getGridSpanClass,
+  getTileVisualHeight,
+  getTileVisualRadius,
+  getTileVisualWidth,
+} from '@shared/grid'
 import type { GridItem } from '@shared/schema'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
+import AddEntryCard from '@/widgets/builtin/add-entry/AddEntryCard.vue'
+import WidgetHost from '@/widgets/WidgetHost.vue'
 import FolderTile from './FolderTile.vue'
 import LinkTile from './LinkTile.vue'
 
@@ -19,18 +28,14 @@ const activeGroup = computed(() => {
 })
 
 const iconCfg = computed(() => workspace.settings.icon)
-const labelArea = computed(() => (iconCfg.value.showLabel ? 28 : 0))
-const cellWidth = computed(() => iconCfg.value.size + 24)
-const cellHeight = computed(() => iconCfg.value.size + labelArea.value)
-const rowGap = computed(() => Math.max(12, Math.round(iconCfg.value.gap * 0.85)))
-const card2x2Height = computed(() => cellHeight.value + rowGap.value + iconCfg.value.size)
+const metrics = computed(() => computeGridMetrics(iconCfg.value))
 
 const gridStyle = computed(() => ({
   maxWidth: `${iconCfg.value.maxWidth}px`,
-  columnGap: `${iconCfg.value.gap}px`,
-  rowGap: `${rowGap.value}px`,
-  gridTemplateColumns: `repeat(auto-fit, ${cellWidth.value}px)`,
-  gridAutoRows: `${cellHeight.value}px`,
+  columnGap: `${metrics.value.gap}px`,
+  rowGap: `${metrics.value.rowGap}px`,
+  gridTemplateColumns: `repeat(auto-fit, ${metrics.value.cellWidth}px)`,
+  gridAutoRows: `${metrics.value.cellHeight}px`,
   justifyContent: 'center',
 }))
 
@@ -39,30 +44,14 @@ const transitionName = computed(() =>
 )
 
 function getSpanClass(item: GridItem): string {
-  if (item.size === '2x1') return 'col-span-2 row-span-1'
-  if (item.size === '2x2') return 'col-span-2 row-span-2'
-  return 'col-span-1 row-span-1'
+  return getGridSpanClass(item.size)
 }
 
 function getPlaceholderStyle(item: GridItem) {
-  if (item.size === '2x1') {
-    return {
-      width: '100%',
-      height: `${iconCfg.value.size}px`,
-      borderRadius: `${Math.max(16, iconCfg.value.radius)}px`,
-    }
-  }
-  if (item.size === '2x2') {
-    return {
-      width: '100%',
-      height: `${card2x2Height.value}px`,
-      borderRadius: `${Math.max(20, iconCfg.value.radius)}px`,
-    }
-  }
   return {
-    width: `${iconCfg.value.size}px`,
-    height: `${iconCfg.value.size}px`,
-    borderRadius: `${iconCfg.value.style === 'circle' ? 9999 : iconCfg.value.radius}px`,
+    width: getTileVisualWidth(item.size, metrics.value),
+    height: `${getTileVisualHeight(item.size, metrics.value)}px`,
+    borderRadius: `${getTileVisualRadius(item.size, metrics.value)}px`,
   }
 }
 
@@ -133,6 +122,7 @@ function onDeleteInEditMode(itemId: string) {
           >
             <LinkTile v-if="item.type === 'link'" :item="item" :group-id="activeGroup.id" />
             <FolderTile v-else-if="item.type === 'folder'" :item="item" :group-id="activeGroup.id" />
+            <WidgetHost v-else-if="item.type === 'widget'" :item="item" :group-id="activeGroup.id" />
 
             <!-- 悬停合并文件夹可视化提示胶囊 -->
             <div
@@ -157,25 +147,25 @@ function onDeleteInEditMode(itemId: string) {
           </div>
         </div>
 
-        <!-- 已解锁编辑状态：末尾添加网址入口 -->
+        <!-- 已解锁编辑状态：末尾系统虚拟尾项（复用 AddEntryCard 组件，不落库、右键穿透桌面菜单） -->
         <button
           v-if="auth.canEdit"
           key="__add_tile__"
           type="button"
-          class="group col-span-1 row-span-1 flex flex-col items-center justify-start gap-2 rounded-2xl text-center transition"
+          class="group col-span-1 row-span-1 flex cursor-pointer flex-col items-center justify-start gap-2 rounded-2xl text-center transition"
           :class="ui.isEditHomeMode ? 'icon-swing' : ''"
-          title="添加网址图标"
-          @click.stop="ui.openAddLinkModal('custom')"
+          title="添加图标与小组件"
+          @click.stop="ui.openAddLinkModal('widgets')"
         >
           <div
-            class="flex items-center justify-center border border-dashed border-white/30 bg-white/10 text-white/75 backdrop-blur-md transition group-hover:-translate-y-0.5 group-hover:border-white/60 group-hover:bg-white/20 group-hover:text-white"
+            class="overflow-hidden transition-transform duration-200 group-hover:-translate-y-0.5"
             :style="{
               width: `${iconCfg.size}px`,
               height: `${iconCfg.size}px`,
               borderRadius: `${iconCfg.style === 'circle' ? 9999 : iconCfg.radius}px`,
             }"
           >
-            <Plus class="h-6 w-6" />
+            <AddEntryCard variant="tail" />
           </div>
           <span
             v-if="iconCfg.showLabel"

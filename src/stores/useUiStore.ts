@@ -29,7 +29,7 @@ export interface ToastMessage {
   type: 'info' | 'success' | 'error'
 }
 
-export type AddModalMode = 'catalog' | 'custom' | 'edit'
+export type AddModalMode = 'widgets' | 'catalog' | 'custom' | 'edit'
 
 export const useUiStore = defineStore('ui', () => {
   const activeGroupId = ref<string>(localStorage.getItem('mytab_active_group') || 'group-home')
@@ -42,6 +42,7 @@ export const useUiStore = defineStore('ui', () => {
   const editingLink = ref<{ groupId: string; folderId?: string; link: LinkItem } | null>(null)
 
   const openFolderRef = ref<{ groupId: string; folderId: string } | null>(null)
+  const activeWidgetModal = ref<{ groupId: string; itemId: string } | null>(null)
   const showQuickSearch = ref(false)
   const showSettingsModal = ref(false)
   const settingsTab = ref<string>('appearance')
@@ -132,6 +133,14 @@ export const useUiStore = defineStore('ui', () => {
     openFolderRef.value = null
   }
 
+  function openWidgetModal(groupId: string, itemId: string) {
+    activeWidgetModal.value = { groupId, itemId }
+  }
+
+  function closeWidgetModal() {
+    activeWidgetModal.value = null
+  }
+
   function openGroupModal(group?: NavGroup) {
     editingGroup.value = group ? { ...group } : null
     showGroupModal.value = true
@@ -146,7 +155,7 @@ export const useUiStore = defineStore('ui', () => {
     e.preventDefault()
     e.stopPropagation()
 
-    const menuWidth = 224
+    const menuWidth = 244
     const menuHeight = items.length * 36 + 16
     const x = Math.min(e.clientX, window.innerWidth - menuWidth - 12)
     const y = Math.min(e.clientY, window.innerHeight - menuHeight - 12)
@@ -168,6 +177,7 @@ export const useUiStore = defineStore('ui', () => {
     [
       showAddModal,
       openFolderRef,
+      activeWidgetModal,
       showQuickSearch,
       showSettingsModal,
       showWallpaperModal,
@@ -223,6 +233,10 @@ export const useUiStore = defineStore('ui', () => {
       closeFolder()
       return true
     }
+    if (activeWidgetModal.value) {
+      closeWidgetModal()
+      return true
+    }
     if (showWallpaperAdjustBar.value) {
       showWallpaperAdjustBar.value = false
       return true
@@ -238,6 +252,7 @@ export const useUiStore = defineStore('ui', () => {
     addModalMode,
     editingLink,
     openFolderRef,
+    activeWidgetModal,
     showQuickSearch,
     showSettingsModal,
     settingsTab,
@@ -257,6 +272,8 @@ export const useUiStore = defineStore('ui', () => {
     openEditLinkModal,
     openFolder,
     closeFolder,
+    openWidgetModal,
+    closeWidgetModal,
     openGroupModal,
     openSettings,
     openContextMenu,

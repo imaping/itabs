@@ -5,6 +5,8 @@ import type {
   MediaAssetSummary,
   SiteMetaResult,
   SyncPushRequest,
+  WeatherForecastResponse,
+  WeatherLocation,
   WorkspaceResponse,
 } from '@shared/schema'
 
@@ -104,4 +106,28 @@ export const api = {
     requestJson<{ ok: boolean }>(`/api/media/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+
+  getWeather: (params?: {
+    lat?: number
+    lon?: number
+    name?: string
+    admin1?: string
+    country?: string
+    refresh?: boolean
+  }) => {
+    const qs = new URLSearchParams()
+    if (params?.lat !== undefined && params?.lon !== undefined) {
+      qs.set('lat', String(params.lat))
+      qs.set('lon', String(params.lon))
+    }
+    if (params?.name) qs.set('name', params.name)
+    if (params?.admin1) qs.set('admin1', params.admin1)
+    if (params?.country) qs.set('country', params.country)
+    if (params?.refresh) qs.set('refresh', '1')
+    const query = qs.toString()
+    return requestJson<WeatherForecastResponse>(`/api/weather/current${query ? `?${query}` : ''}`)
+  },
+
+  searchWeatherCity: (q: string) =>
+    requestJson<{ items: WeatherLocation[] }>(`/api/weather/search?q=${encodeURIComponent(q)}`),
 }

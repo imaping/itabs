@@ -238,6 +238,36 @@ export function createDefaultWorkspace(): WorkspacePayload {
         icon: 'Home',
         items: [
           {
+            id: 'widget-weather-default',
+            type: 'widget',
+            widgetId: 'weather',
+            title: '天气',
+            size: '2x2',
+            config: {
+              unit: 'C',
+            },
+          },
+          {
+            id: 'widget-calendar-default',
+            type: 'widget',
+            widgetId: 'calendar',
+            title: '日历',
+            size: '2x2',
+            config: {
+              weekStartsOn: 1,
+            },
+          },
+          {
+            id: 'widget-countdown-default',
+            type: 'widget',
+            widgetId: 'countdown',
+            title: '倒数日',
+            size: '2x2',
+            config: {
+              theme: 'lunar-night',
+            },
+          },
+          {
             id: 'link-github',
             type: 'link',
             title: 'GitHub',

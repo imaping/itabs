@@ -11,10 +11,12 @@ import {
   type NavGroup,
   type SearchEngine,
   type Settings,
+  type WidgetItem,
   type WorkspacePayload,
 } from '@shared/schema'
 import { api, ApiError } from '@/utils/api'
 import { clearIconStatusByPrefix } from '@/utils/iconCache'
+import { createWidgetItem, isSizeSupportedByWidget } from '@/widgets/registry'
 import { useAuthStore } from './useAuthStore'
 import { useUiStore } from './useUiStore'
 
@@ -342,9 +344,49 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (!item) return
     if (item.type === 'folder') {
       item.size = size === '2x2' ? '2x2' : '1x1'
+    } else if (item.type === 'widget') {
+      if (!isSizeSupportedByWidget(item.widgetId, size)) return
+      item.size = size
     } else {
       item.size = size
     }
+    scheduleSync()
+  }
+
+  // ===== 小组件操作 =====
+  function addWidget(
+    groupId: string,
+    widgetId: string,
+    options?: { size?: GridSize; title?: string; config?: Record<string, unknown> },
+  ): WidgetItem | null {
+    if (!requireEditable()) return null
+    const group = findGroup(groupId)
+    if (!group) return null
+    const widget = createWidgetItem(widgetId, options)
+    if (!widget) {
+      useUiStore().notify(`未找到小组件：${widgetId}`, 'error')
+      return null
+    }
+    group.items.push(widget)
+    scheduleSync()
+    return widget
+  }
+
+  function updateWidgetConfig(groupId: string, itemId: string, config: Record<string, unknown>) {
+    if (!requireEditable()) return
+    const group = findGroup(groupId)
+    const widget = group?.items.find((i): i is WidgetItem => i.id === itemId && i.type === 'widget')
+    if (!widget) return
+    widget.config = { ...config }
+    scheduleSync()
+  }
+
+  function updateWidgetTitle(groupId: string, itemId: string, title: string) {
+    if (!requireEditable()) return
+    const group = findGroup(groupId)
+    const widget = group?.items.find((i): i is WidgetItem => i.id === itemId && i.type === 'widget')
+    if (!widget) return
+    widget.title = title.trim().slice(0, 60) || widget.title
     scheduleSync()
   }
 
@@ -712,6 +754,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     reorderGroups,
     addLink,
     updateLink,
+    addWidget,
+    updateWidgetConfig,
+    updateWidgetTitle,
     deleteItem,
     setItemSize,
     createFolder,
