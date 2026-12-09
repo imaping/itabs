@@ -1,0 +1,197 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import {
+  BookmarkPlus,
+  Image as ImageIcon,
+  Lock,
+  Plus,
+  Search,
+  Settings,
+  Unlock,
+} from 'lucide-vue-next'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { useUiStore } from '@/stores/useUiStore'
+import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
+import { resolveGroupIcon } from '@/utils/icons'
+
+const auth = useAuthStore()
+const ui = useUiStore()
+const workspace = useWorkspaceStore()
+
+const sidebarCfg = computed(() => workspace.settings.sidebar)
+const draggedIndex = ref<number | null>(null)
+const dragOverIndex = ref<number | null>(null)
+
+function onGroupContextMenu(e: MouseEvent, groupId: string) {
+  const group = workspace.groups.find((g) => g.id === groupId)
+  if (!group) return
+
+  ui.openContextMenu(e, [
+    {
+      label: '编辑分组',
+      icon: 'Pencil',
+      action: () => {
+        if (!auth.canEdit) {
+          ui.showAuthModal = true
+          return
+        }
+        ui.openGroupModal(group)
+      },
+    },
+    {
+      label: '删除分组',
+      icon: 'Trash2',
+      danger: true,
+      disabled: workspace.groups.length <= 1,
+      action: () => workspace.deleteGroup(groupId),
+    },
+  ])
+}
+
+function onGroupDragStart(index: number, e: DragEvent) {
+  if (!auth.canEdit) {
+    e.preventDefault()
+    return
+  }
+  draggedIndex.value = index
+  e.dataTransfer?.setData('text/plain', `group:${index}`)
+}
+
+function onGroupDragOver(index: number, e: DragEvent) {
+  if (draggedIndex.value === null) return
+  e.preventDefault()
+  dragOverIndex.value = index
+}
+
+function onGroupDrop(index: number) {
+  if (draggedIndex.value !== null && draggedIndex.value !== index) {
+    workspace.reorderGroups(draggedIndex.value, index)
+  }
+  draggedIndex.value = null
+  dragOverIndex.value = null
+}
+
+function onGroupDragEnd() {
+  draggedIndex.value = null
+  dragOverIndex.value = null
+}
+
+const syncDotColor = computed(() => {
+  if (!auth.canEdit) return 'bg-slate-400'
+  if (workspace.syncStatus === 'syncing') return 'bg-amber-400 animate-pulse'
+  if (workspace.syncStatus === 'conflict' || workspace.syncStatus === 'error') return 'bg-rose-500'
+  return 'bg-emerald-400'
+})
+</script>
+
+<template>
+  <aside
+    class="group/sidebar fixed top-0 bottom-0 z-30 flex flex-col items-center py-4 text-white/85 backdrop-blur-xl transition-all duration-300"
+    :class="[
+      sidebarCfg.position === 'right'
+        ? 'right-0 border-l border-white/10'
+        : 'left-0 border-r border-white/10',
+      sidebarCfg.autoHide
+        ? sidebarCfg.position === 'right'
+          ? 'translate-x-[calc(100%-8px)] hover:translate-x-0'
+          : '-translate-x-[calc(100%-8px)] hover:translate-x-0'
+        : '',
+    ]"
+    :style="{
+      width: `${sidebarCfg.width}px`,
+      backgroundColor: `rgba(15, 23, 42, ${sidebarCfg.opacity})`,
+    }"
+  >
+    <!-- 顶部：只读/编辑解锁按钮 -->
+    <button
+      type="button"
+      class="relative mb-4 flex h-11 w-11 flex-col items-center justify-center rounded-2xl border border-white/12 bg-white/10 transition hover:bg-white/20"
+      :title="auth.canEdit ? '已解锁编辑（点击管理/退出）' : '只读模式（点击输入密码解锁编辑）'"
+      @click="ui.showAuthModal = true"
+    >
+      <Unlock v-if="auth.canEdit" class="h-4.5 w-4.5 text-emerald-300" />
+      <Lock v-else class="h-4.5 w-4.5 text-white/75" />
+      <span
+        class="absolute right-1.5 bottom-1.5 h-2 w-2 rounded-full ring-2 ring-slate-900/70"
+        :class="syncDotColor"
+      />
+    </button>
+
+    <!-- 中部：分组导航列表 -->
+    <div class="flex flex-1 flex-col items-center gap-1.5 overflow-y-auto px-1.5 py-1">
+      <button
+        v-for="(group, index) in workspace.groups"
+        :key="group.id"
+        type="button"
+        :draggable="auth.canEdit"
+        class="relative flex w-full min-w-[46px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 transition"
+        :class="[
+          ui.activeGroupId === group.id
+            ? 'bg-white/22 text-white shadow-sm'
+            : 'text-white/65 hover:bg-white/10 hover:text-white',
+          dragOverIndex === index ? 'ring-2 ring-indigo-400' : '',
+        ]"
+        :title="`${group.name} (Alt+${index + 1})`"
+        @click="ui.setActiveGroup(group.id)"
+        @contextmenu="onGroupContextMenu($event, group.id)"
+        @dragstart="onGroupDragStart(index, $event)"
+        @dragover="onGroupDragOver(index, $event)"
+        @drop="onGroupDrop(index)"
+        @dragend="onGroupDragEnd"
+      >
+        <component :is="resolveGroupIcon(group.icon)" class="h-4.5 w-4.5 shrink-0" />
+        <span class="max-w-full truncate text-[11px] leading-none">{{ group.name }}</span>
+      </button>
+
+      <button
+        v-if="auth.canEdit"
+        type="button"
+        class="mt-1 flex h-9 w-9 items-center justify-center rounded-xl border border-dashed border-white/25 text-white/65 transition hover:border-white/50 hover:bg-white/10 hover:text-white"
+        title="新建分组"
+        @click="ui.openGroupModal()"
+      >
+        <Plus class="h-4 w-4" />
+      </button>
+    </div>
+
+    <!-- 底部工具栏 -->
+    <div class="mt-3 flex flex-col items-center gap-1.5 border-t border-white/10 pt-3">
+      <button
+        type="button"
+        class="flex h-9 w-9 items-center justify-center rounded-xl text-white/70 transition hover:bg-white/15 hover:text-white"
+        title="全局快搜书签 (Ctrl+K)"
+        @click="ui.showQuickSearch = true"
+      >
+        <Search class="h-4.5 w-4.5" />
+      </button>
+
+      <button
+        type="button"
+        class="flex h-9 w-9 items-center justify-center rounded-xl text-white/70 transition hover:bg-white/15 hover:text-white"
+        title="壁纸库 (Ctrl+G)"
+        @click="ui.showWallpaperModal = true"
+      >
+        <ImageIcon class="h-4.5 w-4.5" />
+      </button>
+
+      <button
+        v-if="auth.canEdit"
+        type="button"
+        class="flex h-9 w-9 items-center justify-center rounded-xl text-white/70 transition hover:bg-white/15 hover:text-white"
+        title="导入浏览器书签 HTML"
+        @click="ui.showBookmarkImportModal = true"
+      >
+        <BookmarkPlus class="h-4.5 w-4.5" />
+      </button>
+
+      <button
+        type="button"
+        class="flex h-9 w-9 items-center justify-center rounded-xl text-white/70 transition hover:bg-white/15 hover:text-white"
+        title="设置"
+        @click="ui.openSettings('appearance')"
+      >
+        <Settings class="h-4.5 w-4.5" />
+      </button>
+    </div>
+  </aside>
+</template>

@@ -1,0 +1,58 @@
+import type { Component } from 'vue'
+import {
+  Bookmark,
+  BookOpen,
+  Briefcase,
+  Clapperboard,
+  Cloud,
+  Code2,
+  Coffee,
+  Compass,
+  Cpu,
+  Database,
+  FolderHeart,
+  Gamepad2,
+  Globe,
+  Home,
+  Layers,
+  Music,
+  Palette,
+  Rocket,
+  ShoppingBag,
+  Sparkles,
+  Star,
+  Terminal,
+  Wrench,
+  Zap,
+} from 'lucide-vue-next'
+
+export const GROUP_ICON_MAP: Record<string, Component> = {
+  Home,
+  Code2,
+  Sparkles,
+  Palette,
+  Briefcase,
+  Bookmark,
+  Globe,
+  Terminal,
+  Cpu,
+  Layers,
+  FolderHeart,
+  Compass,
+  BookOpen,
+  Clapperboard,
+  Music,
+  Gamepad2,
+  ShoppingBag,
+  Cloud,
+  Database,
+  Wrench,
+  Rocket,
+  Coffee,
+  Star,
+  Zap,
+}
+
+export function resolveGroupIcon(name: string): Component {
+  return GROUP_ICON_MAP[name] || Home
+}

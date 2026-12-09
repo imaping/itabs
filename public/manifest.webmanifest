@@ -1,0 +1,17 @@
+{
+  "name": "MyTab 个人网址导航",
+  "short_name": "MyTab",
+  "description": "部署在 Cloudflare 上的个人高颜值云同步网址导航起始页",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

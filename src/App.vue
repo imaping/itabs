@@ -1,0 +1,327 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { Copy, LayoutGrid, Leaf, Lock, RefreshCw } from 'lucide-vue-next'
+import { DAILY_QUOTES } from '@shared/presets'
+import BlurAdjustBar from '@/components/common/BlurAdjustBar.vue'
+import ContextMenu from '@/components/common/ContextMenu.vue'
+import ToastContainer from '@/components/common/ToastContainer.vue'
+import ClockHeader from '@/components/layout/ClockHeader.vue'
+import SearchBar from '@/components/layout/SearchBar.vue'
+import Sidebar from '@/components/layout/Sidebar.vue'
+import WallpaperBg from '@/components/layout/WallpaperBg.vue'
+import AddItemModal from '@/components/modals/AddItemModal.vue'
+import AuthModal from '@/components/modals/AuthModal.vue'
+import BookmarkImportModal from '@/components/modals/BookmarkImportModal.vue'
+import GroupModal from '@/components/modals/GroupModal.vue'
+import QuickSearchModal from '@/components/modals/QuickSearchModal.vue'
+import SettingsModal from '@/components/modals/SettingsModal.vue'
+import WallpaperModal from '@/components/modals/WallpaperModal.vue'
+import FolderModal from '@/components/nav/FolderModal.vue'
+import NavGrid from '@/components/nav/NavGrid.vue'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
+import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
+
+const auth = useAuthStore()
+const ui = useUiStore()
+const workspace = useWorkspaceStore()
+
+const quoteIndex = ref(Math.floor(Math.random() * DAILY_QUOTES.length))
+const showQuoteActions = ref(false)
+let wheelCooldown = 0
+
+const isMinimal = computed(() => workspace.settings.layoutMode === 'minimal')
+const currentQuote = computed(() => DAILY_QUOTES[quoteIndex.value])
+
+const mainPaddingStyle = computed(() => {
+  if (isMinimal.value || workspace.settings.sidebar.autoHide) return {}
+  const w = workspace.settings.sidebar.width
+  return workspace.settings.sidebar.position === 'right'
+    ? { paddingRight: `${w}px` }
+    : { paddingLeft: `${w}px` }
+})
+
+function applyThemeAndAccent() {
+  const theme = workspace.settings.theme
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+  const isDark = theme === 'dark' || (theme === 'system' && prefersDark)
+  document.documentElement.classList.toggle('dark', isDark)
+  document.documentElement.style.setProperty('--accent-color', workspace.settings.accentColor)
+}
+
+watch(
+  () => [workspace.settings.theme, workspace.settings.accentColor],
+  () => applyThemeAndAccent(),
+  { immediate: true },
+)
+
+function onDesktopContextMenu(e: MouseEvent) {
+  const items: ContextMenuItem[] = [
+    {
+      label: '全局快搜书签',
+      icon: 'Search',
+      shortcut: 'Ctrl+K',
+      action: () => {
+        ui.showQuickSearch = true
+      },
+    },
+    {
+      label: '更换壁纸',
+      icon: 'Image',
+      shortcut: 'Ctrl+G',
+      action: () => {
+        ui.showWallpaperModal = true
+      },
+    },
+    {
+      label: '模糊度与遮罩调节',
+      icon: 'Sliders',
+      action: () => {
+        ui.showWallpaperAdjustBar = true
+      },
+    },
+    {
+      label: isMinimal.value ? '切换到网址导航模式' : '切换到极简模式',
+      icon: isMinimal.value ? 'LayoutGrid' : 'Leaf',
+      action: () => workspace.toggleLayoutMode(),
+    },
+  ]
+
+  if (auth.canEdit) {
+    items.unshift(
+      {
+        label: '添加网址图标',
+        icon: 'Plus',
+        action: () => ui.openAddLinkModal('catalog'),
+      },
+      {
+        label: '新建桌面文件夹',
+        icon: 'FolderPlus',
+        action: () => workspace.createFolder(ui.activeGroupId, '新文件夹'),
+      },
+      { label: '—', divider: true },
+    )
+    items.push(
+      { label: '—', divider: true },
+      {
+        label: '立即同步到云端',
+        icon: 'CloudUpload',
+        action: () => void workspace.pushNow({ backupLabel: '右键手动同步' }),
+      },
+    )
+  } else {
+    items.push(
+      { label: '—', divider: true },
+      {
+        label: '解锁编辑权限',
+        icon: 'Lock',
+        action: () => {
+          ui.showAuthModal = true
+        },
+      },
+    )
+  }
+
+  items.push({
+    label: '打开设置',
+    icon: 'Settings',
+    action: () => ui.openSettings('appearance'),
+  })
+
+  ui.openContextMenu(e, items)
+}
+
+function onGlobalKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    if (ui.closeTopModal()) {
+      e.preventDefault()
+    }
+    return
+  }
+
+  const tag = (e.target as HTMLElement | null)?.tagName
+  const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement | null)?.isContentEditable
+
+  if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'f')) {
+    e.preventDefault()
+    ui.showQuickSearch = !ui.showQuickSearch
+    return
+  }
+
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
+    e.preventDefault()
+    ui.showWallpaperModal = !ui.showWallpaperModal
+    return
+  }
+
+  if (e.altKey && !isTyping && e.key >= '1' && e.key <= '9') {
+    const idx = Number(e.key) - 1
+    if (workspace.groups[idx]) {
+      e.preventDefault()
+      ui.setActiveGroup(workspace.groups[idx].id)
+    }
+  }
+}
+
+function onDesktopWheel(e: WheelEvent) {
+  if (!workspace.settings.sidebar.wheelSwitch || isMinimal.value) return
+  if (
+    ui.showAddModal ||
+    ui.showSettingsModal ||
+    ui.showWallpaperModal ||
+    ui.showQuickSearch ||
+    ui.openFolderRef
+  ) {
+    return
+  }
+  const el = e.currentTarget as HTMLElement
+  // 内容本身可垂直滚动时，不劫持滚轮
+  if (el.scrollHeight > el.clientHeight + 8) return
+
+  const now = Date.now()
+  if (now - wheelCooldown < 280) return
+  wheelCooldown = now
+
+  const groups = workspace.groups
+  if (groups.length <= 1) return
+  const idx = groups.findIndex((g) => g.id === ui.activeGroupId)
+  const delta = e.deltaY > 0 ? 1 : -1
+  const nextIdx = (idx + delta + groups.length) % groups.length
+  ui.setActiveGroup(groups[nextIdx].id)
+}
+
+function nextQuote() {
+  quoteIndex.value = (quoteIndex.value + 1) % DAILY_QUOTES.length
+}
+
+async function copyQuote() {
+  try {
+    await navigator.clipboard.writeText(`${currentQuote.value.text} —— ${currentQuote.value.author}`)
+    ui.notify('已复制一言', 'success', 1400)
+  } catch {
+    // 忽略无权限
+  }
+}
+
+onMounted(async () => {
+  window.addEventListener('keydown', onGlobalKeyDown)
+  await auth.refreshStatus()
+  if (!auth.needsLoginToView) {
+    await workspace.pullFromCloud(true)
+  }
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onGlobalKeyDown)
+})
+</script>
+
+<template>
+  <div class="relative h-screen w-screen overflow-hidden">
+    <WallpaperBg />
+
+    <!-- 私密模式未登录拦截屏（当 ACCESS_MODE=private 时生效） -->
+    <div
+      v-if="auth.needsLoginToView"
+      class="flex h-full w-full flex-col items-center justify-center gap-6 px-4 text-center text-white"
+    >
+      <ClockHeader />
+      <div class="glass-panel w-full max-w-sm rounded-3xl p-6 shadow-2xl">
+        <Lock class="mx-auto mb-3 h-7 w-7 text-indigo-300" />
+        <h1 class="text-base font-semibold">个人私密导航已锁定</h1>
+        <p class="mt-1.5 text-xs text-white/65">输入管理密码解锁并同步你的全部书签导航</p>
+        <button
+          type="button"
+          class="mt-4 w-full rounded-xl bg-indigo-500 py-2.5 text-sm font-medium text-white hover:bg-indigo-400"
+          @click="ui.showAuthModal = true"
+        >
+          输入密码解锁
+        </button>
+      </div>
+    </div>
+
+    <!-- 主桌面界面 -->
+    <template v-else>
+      <Sidebar v-if="!isMinimal" />
+
+      <!-- 右上角极简/导航模式切换 -->
+      <div class="fixed top-4 right-5 z-30 flex items-center gap-2">
+        <button
+          type="button"
+          class="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-slate-900/35 text-white/80 backdrop-blur-md transition hover:bg-white/20 hover:text-white"
+          :title="isMinimal ? '切换到网址导航模式' : '切换到极简模式'"
+          @click="workspace.toggleLayoutMode()"
+        >
+          <LayoutGrid v-if="isMinimal" class="h-4.5 w-4.5" />
+          <Leaf v-else class="h-4.5 w-4.5" />
+        </button>
+      </div>
+
+      <!-- 中央可滚动工作区 -->
+      <main
+        class="flex h-full w-full flex-col overflow-y-auto px-5 transition-all duration-300 sm:px-10"
+        :style="mainPaddingStyle"
+        @contextmenu="onDesktopContextMenu"
+        @wheel="onDesktopWheel"
+      >
+        <div
+          class="mx-auto flex w-full flex-1 flex-col items-center"
+          :class="isMinimal ? 'justify-center gap-8 pb-16' : 'pt-10 sm:pt-12'"
+        >
+          <ClockHeader />
+
+          <div class="mt-6 w-full" :class="isMinimal ? 'mt-0' : 'mb-9'">
+            <SearchBar />
+          </div>
+
+          <NavGrid v-if="!isMinimal" class="flex-1" />
+        </div>
+
+        <!-- 底部每日一言 -->
+        <footer
+          v-if="workspace.settings.showFooterQuote"
+          class="mt-auto flex flex-col items-center pb-5 pt-2 text-center text-xs text-white/75"
+        >
+          <div
+            class="inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-1.5 transition hover:bg-black/25 hover:text-white"
+            @click="showQuoteActions = !showQuoteActions"
+          >
+            <span>「{{ currentQuote.text }}」</span>
+            <span v-if="showQuoteActions" class="text-white/55">— {{ currentQuote.author }}</span>
+            <template v-if="showQuoteActions">
+              <button
+                type="button"
+                class="rounded-full p-1 hover:bg-white/15"
+                title="复制"
+                @click.stop="copyQuote"
+              >
+                <Copy class="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                class="rounded-full p-1 hover:bg-white/15"
+                title="换一句"
+                @click.stop="nextQuote"
+              >
+                <RefreshCw class="h-3.5 w-3.5" />
+              </button>
+            </template>
+          </div>
+        </footer>
+      </main>
+    </template>
+
+    <!-- 弹窗与浮层 -->
+    <FolderModal />
+    <AddItemModal />
+    <QuickSearchModal />
+    <GroupModal />
+    <WallpaperModal />
+    <SettingsModal />
+    <AuthModal />
+    <BookmarkImportModal />
+    <BlurAdjustBar />
+    <ContextMenu />
+    <ToastContainer />
+  </div>
+</template>

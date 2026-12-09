@@ -1,0 +1,230 @@
+import { ref, watch } from 'vue'
+import { defineStore } from 'pinia'
+import type { FolderItem, LinkItem, NavGroup } from '@shared/schema'
+
+export interface ContextMenuItem {
+  label: string
+  icon?: string
+  shortcut?: string
+  danger?: boolean
+  divider?: boolean
+  disabled?: boolean
+  action?: () => void
+}
+
+export interface ToastMessage {
+  id: number
+  text: string
+  type: 'info' | 'success' | 'error'
+}
+
+export type AddModalMode = 'catalog' | 'custom' | 'edit'
+
+export const useUiStore = defineStore('ui', () => {
+  const activeGroupId = ref<string>(localStorage.getItem('mytab_active_group') || 'group-home')
+
+  // 各类弹窗控制
+  const showAddModal = ref(false)
+  const addModalMode = ref<AddModalMode>('catalog')
+  const editingLink = ref<{ groupId: string; folderId?: string; link: LinkItem } | null>(null)
+
+  const openFolderRef = ref<{ groupId: string; folderId: string } | null>(null)
+  const showQuickSearch = ref(false)
+  const showSettingsModal = ref(false)
+  const settingsTab = ref<string>('appearance')
+  const showWallpaperModal = ref(false)
+  const showWallpaperAdjustBar = ref(false)
+  const showAuthModal = ref(false)
+  const showBookmarkImportModal = ref(false)
+
+  // 分组新增/编辑弹窗
+  const showGroupModal = ref(false)
+  const editingGroup = ref<NavGroup | null>(null)
+
+  // 全局右键菜单
+  const contextMenu = ref<{
+    visible: boolean
+    x: number
+    y: number
+    items: ContextMenuItem[]
+  }>({
+    visible: false,
+    x: 0,
+    y: 0,
+    items: [],
+  })
+
+  // Toast 通知队列
+  const toasts = ref<ToastMessage[]>([])
+  let toastSeed = 1
+
+  function notify(text: string, type: ToastMessage['type'] = 'info', duration = 2600) {
+    const id = toastSeed++
+    toasts.value.push({ id, text, type })
+    window.setTimeout(() => {
+      toasts.value = toasts.value.filter((t) => t.id !== id)
+    }, duration)
+  }
+
+  function setActiveGroup(groupId: string) {
+    activeGroupId.value = groupId
+    localStorage.setItem('mytab_active_group', groupId)
+  }
+
+  function openAddLinkModal(mode: AddModalMode = 'catalog', targetFolderId?: string) {
+    addModalMode.value = mode
+    editingLink.value = targetFolderId
+      ? {
+          groupId: activeGroupId.value,
+          folderId: targetFolderId,
+          link: {
+            id: '',
+            type: 'link',
+            title: '',
+            url: '',
+            size: '1x1',
+            icon: { mode: 'favicon', bgColor: '#4f46e5', textColor: '#ffffff' },
+          },
+        }
+      : null
+    showAddModal.value = true
+  }
+
+  function openEditLinkModal(groupId: string, link: LinkItem, folderId?: string) {
+    addModalMode.value = 'edit'
+    editingLink.value = { groupId, folderId, link: structuredClone(link) }
+    showAddModal.value = true
+  }
+
+  function openFolder(groupId: string, folder: FolderItem) {
+    openFolderRef.value = { groupId, folderId: folder.id }
+  }
+
+  function closeFolder() {
+    openFolderRef.value = null
+  }
+
+  function openGroupModal(group?: NavGroup) {
+    editingGroup.value = group ? { ...group } : null
+    showGroupModal.value = true
+  }
+
+  function openSettings(tab = 'appearance') {
+    settingsTab.value = tab
+    showSettingsModal.value = true
+  }
+
+  function openContextMenu(e: MouseEvent, items: ContextMenuItem[]) {
+    e.preventDefault()
+    e.stopPropagation()
+
+    const menuWidth = 224
+    const menuHeight = items.length * 36 + 16
+    const x = Math.min(e.clientX, window.innerWidth - menuWidth - 12)
+    const y = Math.min(e.clientY, window.innerHeight - menuHeight - 12)
+
+    contextMenu.value = {
+      visible: true,
+      x: Math.max(8, x),
+      y: Math.max(8, y),
+      items,
+    }
+  }
+
+  function closeContextMenu() {
+    contextMenu.value.visible = false
+  }
+
+  // 打开任意主弹窗时自动收起底部壁纸调节条，防止浮层重叠
+  watch(
+    [
+      showAddModal,
+      openFolderRef,
+      showQuickSearch,
+      showSettingsModal,
+      showWallpaperModal,
+      showAuthModal,
+      showBookmarkImportModal,
+      showGroupModal,
+    ],
+    (states) => {
+      if (states.some(Boolean) && showWallpaperAdjustBar.value) {
+        showWallpaperAdjustBar.value = false
+      }
+    },
+  )
+
+  function closeTopModal(): boolean {
+    if (contextMenu.value.visible) {
+      closeContextMenu()
+      return true
+    }
+    if (showQuickSearch.value) {
+      showQuickSearch.value = false
+      return true
+    }
+    if (showAddModal.value) {
+      showAddModal.value = false
+      return true
+    }
+    if (showGroupModal.value) {
+      showGroupModal.value = false
+      return true
+    }
+    if (showBookmarkImportModal.value) {
+      showBookmarkImportModal.value = false
+      return true
+    }
+    if (showAuthModal.value) {
+      showAuthModal.value = false
+      return true
+    }
+    if (showWallpaperModal.value) {
+      showWallpaperModal.value = false
+      return true
+    }
+    if (showSettingsModal.value) {
+      showSettingsModal.value = false
+      return true
+    }
+    if (openFolderRef.value) {
+      closeFolder()
+      return true
+    }
+    if (showWallpaperAdjustBar.value) {
+      showWallpaperAdjustBar.value = false
+      return true
+    }
+    return false
+  }
+
+  return {
+    activeGroupId,
+    showAddModal,
+    addModalMode,
+    editingLink,
+    openFolderRef,
+    showQuickSearch,
+    showSettingsModal,
+    settingsTab,
+    showWallpaperModal,
+    showWallpaperAdjustBar,
+    showAuthModal,
+    showBookmarkImportModal,
+    showGroupModal,
+    editingGroup,
+    contextMenu,
+    toasts,
+    notify,
+    setActiveGroup,
+    openAddLinkModal,
+    openEditLinkModal,
+    openFolder,
+    closeFolder,
+    openGroupModal,
+    openSettings,
+    openContextMenu,
+    closeContextMenu,
+    closeTopModal,
+  }
+})
