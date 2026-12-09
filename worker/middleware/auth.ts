@@ -3,7 +3,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { sign, verify } from 'hono/jwt'
 import { getAccessMode, type AppEnv } from '../types'
 
-const AUTH_COOKIE_NAME = 'mytab_session'
+const AUTH_COOKIE_NAME = 'itabs_session'
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30 // 30 天
 
 async function sha256Bytes(input: string): Promise<Uint8Array> {
@@ -25,7 +25,7 @@ function getJwtSecret(c: Context<AppEnv>): string | null {
   const secret = c.env.JWT_SECRET?.trim()
   if (secret && secret.length >= 16) return secret
   const pwd = c.env.ADMIN_PASSWORD?.trim()
-  if (pwd) return `mytab-derived-${pwd}`
+  if (pwd) return `itabs-derived-${pwd}`
   return null
 }
 

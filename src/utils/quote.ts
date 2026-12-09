@@ -5,7 +5,7 @@ export interface QuoteItem {
   author: string
 }
 
-const QUOTE_CACHE_KEY = 'mytab_last_quote_v1'
+const QUOTE_CACHE_KEY = 'itabs_last_quote_v1'
 const YIYAN_ENDPOINT = 'https://base.itab.link/yiyan/random?lang=cn'
 
 interface YiyanResponse {

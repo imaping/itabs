@@ -1,4 +1,4 @@
-# MyTab · 个人高颜值云同步网址导航起始页
+# itabs · 个人高颜值云同步网址导航起始页
 
 模仿 `go.itab.link` 打造的个人自用网址导航 Web/PWA 应用，基于 **Vue 3 + Pinia + Tailwind CSS v4 + Hono**，前后端一体化部署在 **Cloudflare Workers (Static Assets) + D1 + KV + R2 + Cron Triggers**，全部能力均可运行在 Cloudflare 免费额度内。
 
@@ -62,13 +62,13 @@ npx wrangler login
 依次执行以下命令，并将返回的 ID 填入 `wrangler.jsonc` 中对应占位符：
 ```bash
 # 创建 D1 数据库
-npx wrangler d1 create my-itab-db
+npx wrangler d1 create itabs-db
 
 # 创建 KV 命名空间
 npx wrangler kv namespace create CACHE
 
 # 创建 R2 存储桶（需先在 Cloudflare 控制台开通 R2）
-npx wrangler r2 bucket create my-itab-media
+npx wrangler r2 bucket create itabs-media
 ```
 
 ### 3. 应用线上 D1 迁移
@@ -87,7 +87,7 @@ npx wrangler secret put JWT_SECRET
 pnpm deploy
 ```
 
-部署完成后即可通过 `https://my-itab.<your-subdomain>.workers.dev` 访问，也可以在 Cloudflare 控制台为其绑定你自己的自定义域名。
+部署完成后即可通过 `https://itabs.<your-subdomain>.workers.dev` 访问，也可以在 Cloudflare 控制台为其绑定你自己的自定义域名。
 
 > **可选：切换为全站私密模式**  
 > 如需在未登录时隐藏所有书签，将 `wrangler.jsonc` 中的 `"ACCESS_MODE": "public-readonly"` 改为 `"private"` 后重新 `pnpm deploy` 即可。

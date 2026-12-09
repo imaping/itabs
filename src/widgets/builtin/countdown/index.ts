@@ -49,7 +49,7 @@ export const countdownWidget = defineWidget<CountdownWidgetConfig>({
   description: '重要纪念日、节日与目标倒计时，支持分类管理、周期循环、多单位换算与生成桌面独立组件',
   category: 'efficiency',
   kind: 'widget',
-  author: 'MyTab',
+  author: 'itabs',
   version: '1.0.0',
   accentColor: '#6366f1',
   supportedSizes: ['1x1', '2x1', '1x2', '2x2', '4x2'],

@@ -26,8 +26,8 @@ export interface WeatherCodeInfo {
   advice: string
 }
 
-const CACHE_PREFIX = 'mytab_weather_cache_v1:'
-const AUTO_LOC_CACHE_KEY = 'mytab_weather_auto_loc_v1'
+const CACHE_PREFIX = 'itabs_weather_cache_v1:'
+const AUTO_LOC_CACHE_KEY = 'itabs_weather_auto_loc_v1'
 const CLIENT_TTL_MS = 15 * 60 * 1000 // 15 分钟
 const AUTO_LOC_TTL_MS = 60 * 60 * 1000 // 自动定位结果缓存 1 小时
 const DIRECT_LOCATION_ENDPOINT = 'https://base.itab.link/api/getLocation?lang=cn'

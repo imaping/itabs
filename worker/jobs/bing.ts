@@ -18,7 +18,7 @@ export async function refreshBingWallpapers(env: WorkerBindings): Promise<BingWa
   const endpoint = 'https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=zh-CN'
   const res = await fetch(endpoint, {
     headers: {
-      'User-Agent': 'Mozilla/5.0 (compatible; MyTabWallpaperBot/1.0)',
+      'User-Agent': 'Mozilla/5.0 (compatible; itabsWallpaperBot/1.0)',
     },
   })
 

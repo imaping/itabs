@@ -9,7 +9,7 @@ export const calendarWidget = defineWidget<CalendarWidgetConfig>({
   description: '拟物台历卡片与万年历详情，支持农历、节气、传统节日、黄历指南与日期计算工具',
   category: 'efficiency',
   kind: 'widget',
-  author: 'MyTab',
+  author: 'itabs',
   version: '1.0.0',
   accentColor: '#f43f5e',
   supportedSizes: ['1x1', '2x1', '1x2', '2x2', '4x2'],

@@ -133,7 +133,7 @@ async function fetchJsonWithTimeout<T>(
     const res = await fetch(url, {
       signal: controller.signal,
       headers: {
-        'User-Agent': 'MyTab-Weather/1.0',
+        'User-Agent': 'itabs-Weather/1.0',
         Accept: 'application/json',
         ...extraHeaders,
       },

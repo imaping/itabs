@@ -32,7 +32,7 @@ export interface ToastMessage {
 export type AddModalMode = 'widgets' | 'catalog' | 'custom' | 'edit'
 
 export const useUiStore = defineStore('ui', () => {
-  const activeGroupId = ref<string>(localStorage.getItem('mytab_active_group') || 'group-home')
+  const activeGroupId = ref<string>(localStorage.getItem('itabs_active_group') || 'group-home')
   const groupSlideDirection = ref<'down' | 'up'>('down')
   const isEditHomeMode = ref(false)
 
@@ -85,7 +85,7 @@ export const useUiStore = defineStore('ui', () => {
       groupSlideDirection.value = direction
     }
     activeGroupId.value = groupId
-    localStorage.setItem('mytab_active_group', groupId)
+    localStorage.setItem('itabs_active_group', groupId)
   }
 
   function enterEditHomeMode() {

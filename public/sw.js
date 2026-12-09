@@ -1,5 +1,5 @@
-const SHELL_CACHE_NAME = 'mytab-shell-v3'
-const ICON_CACHE_NAME = 'mytab-icons-v2'
+const SHELL_CACHE_NAME = 'itabs-shell-v3'
+const ICON_CACHE_NAME = 'itabs-icons-v2'
 const MAX_ICON_CACHE_ENTRIES = 300
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icon.svg']
 

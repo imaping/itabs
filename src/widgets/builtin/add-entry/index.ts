@@ -12,7 +12,7 @@ export const addEntryWidget = defineWidget<AddEntryConfig>({
   description: '快速打开组件商店、网址精选与自定义图标面板（动作型组件示例）',
   category: 'system',
   kind: 'action',
-  author: 'MyTab',
+  author: 'itabs',
   version: '1.0.0',
   accentColor: '#6366f1',
   supportedSizes: ['1x1'],

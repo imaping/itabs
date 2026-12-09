@@ -27,7 +27,7 @@ export const weatherWidget = defineWidget<WeatherWidgetConfig>({
   description: '实时气温、空气质量 AQI、24 小时气温曲线与 7 日预报，支持全球城市搜索与自动定位',
   category: 'life',
   kind: 'widget',
-  author: 'MyTab',
+  author: 'itabs',
   version: '1.0.0',
   accentColor: '#0284c7',
   supportedSizes: ['1x1', '2x1', '1x2', '2x2', '4x2'],

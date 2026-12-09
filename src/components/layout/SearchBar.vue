@@ -6,7 +6,7 @@ import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { api } from '@/utils/api'
 import { evaluateQuickMath } from '@/utils/calc'
 
-const HISTORY_KEY = 'mytab_search_history_v1'
+const HISTORY_KEY = 'itabs_search_history_v1'
 
 const workspace = useWorkspaceStore()
 const ui = useUiStore()

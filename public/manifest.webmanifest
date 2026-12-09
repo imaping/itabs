@@ -1,6 +1,6 @@
 {
-  "name": "MyTab 个人网址导航",
-  "short_name": "MyTab",
+  "name": "itabs 个人网址导航",
+  "short_name": "itabs",
   "description": "部署在 Cloudflare 上的个人高颜值云同步网址导航起始页",
   "start_url": "/",
   "display": "standalone",

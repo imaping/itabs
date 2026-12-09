@@ -1,4 +1,4 @@
--- MyTab 个人网址导航 D1 初始化迁移
+-- itabs 个人网址导航 D1 初始化迁移
 
 CREATE TABLE IF NOT EXISTS workspace_state (
   id TEXT PRIMARY KEY DEFAULT 'default',

@@ -20,8 +20,8 @@ import { createWidgetItem, isSizeSupportedByWidget } from '@/widgets/registry'
 import { useAuthStore } from './useAuthStore'
 import { useUiStore } from './useUiStore'
 
-const STORAGE_KEY = 'mytab_workspace_cache_v1'
-const REVISION_KEY = 'mytab_workspace_revision_v1'
+const STORAGE_KEY = 'itabs_workspace_cache_v1'
+const REVISION_KEY = 'itabs_workspace_revision_v1'
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'conflict' | 'error'
 

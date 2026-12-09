@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "my-itab",
+  "name": "itabs",
   "main": "./worker/index.ts",
   "compatibility_date": "2025-05-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -16,7 +16,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "my-itab-db",
+      "database_name": "itabs-db",
       "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
       "migrations_dir": "migrations"
     }
@@ -30,7 +30,7 @@
   "r2_buckets": [
     {
       "binding": "MEDIA",
-      "bucket_name": "my-itab-media"
+      "bucket_name": "itabs-media"
     }
   ],
   "triggers": {
