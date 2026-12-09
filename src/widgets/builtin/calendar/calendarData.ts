@@ -110,7 +110,7 @@ export function getGanZhiYear(date: Date): { ganZhi: string; zodiac: string } {
   // 以公历年近似，春节前约略按阴历正月校正
   const lunar = formatLunarDate(date)
   let year = date.getFullYear()
-  if (date.getMonth() === 0 && (lunar.startsWith('腊月') || lunar.startsWith('冬月'))) {
+  if (date.getMonth() === 0 && (lunar.startsWith('腊月') || lunar.startsWith('十一月') || lunar.startsWith('冬月'))) {
     year -= 1
   }
   const stemIdx = ((year - 4) % 10 + 10) % 10
