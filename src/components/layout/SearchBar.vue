@@ -171,31 +171,34 @@ onUnmounted(() => {
 
 <template>
   <div v-if="searchCfg.show" ref="containerRef" class="relative z-20 mx-auto w-full max-w-[620px]">
-    <!-- 搜索框主体 -->
+    <!-- 搜索框主体：自动响应浅色/深色主题 -->
     <div
-      class="flex items-center border border-white/25 text-white shadow-[0_10px_32px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-2xl transition-all duration-200"
-      :class="focused ? 'border-white/45 ring-2 ring-white/30' : 'hover:border-white/38'"
+      class="flex items-center border shadow-[0_10px_32px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.26)] backdrop-blur-2xl transition-all duration-200"
+      :class="focused ? 'ring-2' : ''"
       :style="{
         height: `${searchCfg.height}px`,
         borderRadius: `${searchCfg.radius}px`,
-        backgroundColor: `rgba(15, 23, 42, ${Math.max(0.28, searchCfg.opacity - 0.08)})`,
+        backgroundColor: `rgba(var(--ui-search-bg), ${Math.min(0.88, Math.max(0.32, searchCfg.opacity))})`,
+        borderColor: focused ? 'var(--accent-color)' : 'var(--ui-search-border)',
+        color: 'var(--ui-search-text)',
+        '--tw-ring-color': 'var(--accent-ring)',
       }"
     >
       <!-- 左侧搜索引擎切换器 -->
       <button
         type="button"
-        class="ml-1.5 flex h-[calc(100%-10px)] shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-white/90 transition hover:bg-white/12"
+        class="ml-1.5 flex h-[calc(100%-10px)] shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition hover:bg-black/8 dark:hover:bg-white/12"
         title="点击切换搜索引擎，或在输入框按 Tab 快速轮换"
         @click="showEngineMenu = !showEngineMenu"
       >
         <span
           class="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold text-white shadow-sm"
-          :style="{ backgroundColor: currentEngine.color || '#4f46e5' }"
+          :style="{ backgroundColor: currentEngine.color || 'var(--accent-color)' }"
         >
           {{ currentEngine.shortLabel || currentEngine.name.slice(0, 1) }}
         </span>
         <span class="hidden sm:inline">{{ currentEngine.name }}</span>
-        <ChevronDown class="h-3.5 w-3.5 text-white/65" />
+        <ChevronDown class="h-3.5 w-3.5 opacity-60" />
       </button>
 
       <!-- 输入框 -->
@@ -203,7 +206,7 @@ onUnmounted(() => {
         ref="inputRef"
         v-model="query"
         type="text"
-        class="h-full flex-1 bg-transparent px-2 text-sm text-white placeholder-white/55 outline-none"
+        class="h-full flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-[color:var(--ui-search-placeholder)]"
         :placeholder="`使用 ${currentEngine.name} 搜索...（Tab 切换引擎 / Ctrl+K 搜书签）`"
         @focus="focused = true; showEngineMenu = false"
         @keydown="onKeyDown"
@@ -213,7 +216,8 @@ onUnmounted(() => {
       <button
         v-if="query"
         type="button"
-        class="flex h-8 w-8 items-center justify-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white"
+        aria-label="清空搜索词"
+        class="flex h-8 w-8 items-center justify-center rounded-full opacity-60 transition hover:bg-black/8 hover:opacity-100 dark:hover:bg-white/10"
         @click="query = ''; inputRef?.focus()"
       >
         <X class="h-4 w-4" />
@@ -222,7 +226,8 @@ onUnmounted(() => {
       <!-- 搜索按钮 -->
       <button
         type="button"
-        class="mr-1.5 flex h-[calc(100%-10px)] w-10 items-center justify-center rounded-full text-white/80 transition hover:bg-white/15 hover:text-white"
+        aria-label="执行搜索"
+        class="mr-1.5 flex h-[calc(100%-10px)] w-10 items-center justify-center rounded-full opacity-75 transition hover:bg-black/8 hover:opacity-100 dark:hover:bg-white/15"
         title="搜索"
         @click="executeSearch()"
       >
@@ -233,7 +238,7 @@ onUnmounted(() => {
     <!-- 搜索引擎下拉列表 -->
     <div
       v-if="showEngineMenu"
-      class="glass-panel absolute top-[calc(100%+10px)] left-0 w-72 rounded-2xl p-2 text-white shadow-2xl"
+      class="glass-panel absolute top-[calc(100%+10px)] left-0 w-72 rounded-2xl p-2 shadow-2xl"
     >
       <div class="grid grid-cols-2 gap-1.5">
         <button
@@ -241,26 +246,22 @@ onUnmounted(() => {
           :key="engine.id"
           type="button"
           class="flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition"
-          :class="
-            engine.id === currentEngine.id
-              ? 'bg-white/20 font-medium text-white'
-              : 'text-white/80 hover:bg-white/10'
-          "
+          :class="engine.id === currentEngine.id ? 'ui-btn-accent font-medium' : 'ui-btn-secondary bg-transparent'"
           @click="workspace.selectSearchEngine(engine.id); showEngineMenu = false; inputRef?.focus()"
         >
           <span
             class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold text-white"
-            :style="{ backgroundColor: engine.color || '#4f46e5' }"
+            :style="{ backgroundColor: engine.color || 'var(--accent-color)' }"
           >
             {{ engine.shortLabel || engine.name.slice(0, 1) }}
           </span>
           <span class="truncate">{{ engine.name }}</span>
         </button>
       </div>
-      <div class="mt-2 border-t border-white/10 pt-2">
+      <div class="ui-border mt-2 border-t pt-2">
         <button
           type="button"
-          class="flex w-full items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs text-white/75 transition hover:bg-white/10 hover:text-white"
+          class="ui-btn-secondary flex w-full items-center justify-center gap-1.5 rounded-xl bg-transparent py-1.5 text-xs"
           @click="showEngineMenu = false; ui.openSettings('search')"
         >
           <SlidersHorizontal class="h-3.5 w-3.5" />
@@ -272,29 +273,27 @@ onUnmounted(() => {
     <!-- 搜索联想 / 历史 / 实时计算结果 -->
     <div
       v-if="showDropdown"
-      class="glass-panel absolute top-[calc(100%+10px)] right-0 left-0 overflow-hidden rounded-2xl p-1.5 text-white shadow-2xl"
+      class="glass-panel absolute top-[calc(100%+10px)] right-0 left-0 overflow-hidden rounded-2xl p-1.5 shadow-2xl"
     >
-      <!-- 实时算式计算结果 -->
       <button
         v-if="mathResult"
         type="button"
-        class="mb-1 flex w-full items-center justify-between rounded-xl bg-indigo-500/25 px-3 py-2 text-left text-sm transition hover:bg-indigo-500/35"
+        class="ui-accent-soft mb-1 flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-sm transition"
         @click="copyMathResult"
       >
-        <span class="flex items-center gap-2 font-medium text-indigo-100">
-          <Calculator class="h-4 w-4 text-indigo-300" />
-          {{ query.trim() }} = <strong class="text-white">{{ mathResult }}</strong>
+        <span class="ui-text flex items-center gap-2 font-medium">
+          <Calculator class="h-4 w-4" style="color: var(--accent-color)" />
+          {{ query.trim() }} = <strong>{{ mathResult }}</strong>
         </span>
-        <span class="text-xs text-indigo-200/80">点击或 Alt+Enter 复制</span>
+        <span class="ui-text-muted text-xs">点击或 Alt+Enter 复制</span>
       </button>
 
-      <!-- 历史头部 -->
       <div
         v-if="!query.trim() && dropdownItems.length > 0"
-        class="flex items-center justify-between px-3 py-1 text-[11px] text-white/55"
+        class="ui-text-muted flex items-center justify-between px-3 py-1 text-[11px]"
       >
         <span>最近搜索</span>
-        <button type="button" class="hover:text-white" @click="clearHistory">清空</button>
+        <button type="button" class="hover:underline" @click="clearHistory">清空</button>
       </div>
 
       <button
@@ -302,11 +301,11 @@ onUnmounted(() => {
         :key="item"
         type="button"
         class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm transition"
-        :class="idx === activeIndex ? 'bg-white/20 text-white' : 'text-white/85 hover:bg-white/10'"
+        :class="idx === activeIndex ? 'ui-btn-accent' : 'ui-btn-secondary bg-transparent'"
         @mousedown.prevent="query = item; executeSearch(item)"
       >
-        <Clock v-if="!query.trim()" class="h-3.5 w-3.5 shrink-0 text-white/45" />
-        <Search v-else class="h-3.5 w-3.5 shrink-0 text-white/45" />
+        <Clock v-if="!query.trim()" class="h-3.5 w-3.5 shrink-0 opacity-60" />
+        <Search v-else class="h-3.5 w-3.5 shrink-0 opacity-60" />
         <span class="truncate">{{ item }}</span>
       </button>
     </div>

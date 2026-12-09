@@ -51,20 +51,20 @@ function onChildDrop(targetId: string) {
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
       @click.self="ui.closeFolder()"
     >
-      <div class="glass-panel w-full max-w-xl rounded-3xl p-6 text-white shadow-2xl">
+      <div class="glass-panel w-full max-w-xl rounded-3xl p-6 shadow-2xl">
         <div class="mb-5 flex items-center justify-between gap-3">
           <input
             v-model="titleInput"
             type="text"
             :readonly="!auth.canEdit"
-            class="flex-1 rounded-xl bg-transparent px-2 py-1 text-lg font-semibold text-white outline-none transition focus:bg-white/10"
+            class="ui-text flex-1 rounded-xl bg-transparent px-2 py-1 text-lg font-semibold outline-none transition focus:bg-black/6 dark:focus:bg-white/10"
             @blur="commitTitle"
             @keydown.enter="($event.target as HTMLInputElement).blur()"
           />
           <button
             type="button"
             aria-label="关闭文件夹"
-            class="flex h-8 w-8 items-center justify-center rounded-full text-white/70 transition hover:bg-white/12 hover:text-white"
+            class="ui-icon-btn flex h-8 w-8 items-center justify-center rounded-full"
             @click="ui.closeFolder()"
           >
             <X class="h-4.5 w-4.5" />
@@ -91,10 +91,10 @@ function onChildDrop(targetId: string) {
           <button
             v-if="auth.canEdit"
             type="button"
-            class="flex flex-col items-center justify-start gap-2 rounded-2xl p-1 text-center text-white/75 transition hover:text-white"
+            class="ui-text-secondary flex flex-col items-center justify-start gap-2 rounded-2xl p-1 text-center transition"
             @click="ui.openAddLinkModal('custom', folder.id)"
           >
-            <div class="flex h-14 w-14 items-center justify-center rounded-2xl border border-dashed border-white/30 bg-white/10 hover:bg-white/20">
+            <div class="ui-surface flex h-14 w-14 items-center justify-center rounded-2xl border-dashed hover:opacity-80">
               <Plus class="h-5 w-5" />
             </div>
             <span class="text-xs">添加网址</span>

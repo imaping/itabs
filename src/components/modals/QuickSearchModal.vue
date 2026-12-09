@@ -80,24 +80,24 @@ function onKeyDown(e: KeyboardEvent) {
   <Transition name="modal-fade">
     <div
       v-if="ui.showQuickSearch"
-      class="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh] backdrop-blur-sm"
+      class="fixed inset-0 z-50 flex items-start justify-center bg-black/45 px-4 pt-[12vh] backdrop-blur-sm"
       @click.self="ui.showQuickSearch = false"
     >
-      <div class="glass-panel w-full max-w-xl overflow-hidden rounded-3xl text-white shadow-2xl">
-        <div class="flex items-center gap-3 border-b border-white/12 px-4 py-3.5">
-          <Search class="h-4.5 w-4.5 shrink-0 text-white/60" />
+      <div class="glass-panel w-full max-w-xl overflow-hidden rounded-3xl shadow-2xl">
+        <div class="ui-border flex items-center gap-3 border-b px-4 py-3.5">
+          <Search class="ui-text-muted h-4.5 w-4.5 shrink-0" />
           <input
             ref="inputRef"
             v-model="keyword"
             type="text"
             placeholder="快速检索全部书签（标题 / 网址 / 备注 / 分组）..."
-            class="flex-1 bg-transparent text-sm text-white placeholder-white/50 outline-none"
+            class="ui-text flex-1 bg-transparent text-sm outline-none placeholder:text-[color:var(--ui-text-muted)]"
             @keydown="onKeyDown"
           />
           <button
             type="button"
             aria-label="关闭全局快搜"
-            class="rounded-lg p-1 text-white/60 hover:bg-white/10 hover:text-white"
+            class="ui-icon-btn rounded-lg p-1"
             @click="ui.showQuickSearch = false"
           >
             <X class="h-4 w-4" />
@@ -105,7 +105,7 @@ function onKeyDown(e: KeyboardEvent) {
         </div>
 
         <div class="max-h-[52vh] overflow-y-auto p-2">
-          <div v-if="results.length === 0" class="py-10 text-center text-xs text-white/55">
+          <div v-if="results.length === 0" class="ui-text-muted py-10 text-center text-xs">
             没有匹配的书签
           </div>
 
@@ -114,7 +114,7 @@ function onKeyDown(e: KeyboardEvent) {
             :key="`${entry.groupId}-${entry.link.id}`"
             type="button"
             class="flex w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left transition"
-            :class="idx === selectedIndex ? 'bg-indigo-500/35 text-white' : 'hover:bg-white/10'"
+            :class="idx === selectedIndex ? 'ui-accent-soft border' : 'ui-btn-secondary border border-transparent bg-transparent'"
             @mouseenter="selectedIndex = idx"
             @click="openEntry(idx)"
           >
@@ -127,20 +127,20 @@ function onKeyDown(e: KeyboardEvent) {
                 :radius-px="10"
               />
               <div class="min-w-0">
-                <div class="truncate text-sm font-medium">{{ entry.link.title }}</div>
-                <div class="truncate text-xs text-white/55">
+                <div class="ui-text truncate text-sm font-medium">{{ entry.link.title }}</div>
+                <div class="ui-text-muted truncate text-xs">
                   {{ entry.link.description || entry.link.url }}
                 </div>
               </div>
             </div>
 
-            <div class="flex shrink-0 items-center gap-2 text-[11px] text-white/60">
-              <span class="rounded-lg bg-white/10 px-2 py-0.5">{{ entry.groupName }}</span>
-              <span v-if="entry.folderTitle" class="flex items-center gap-1 rounded-lg bg-white/10 px-2 py-0.5">
+            <div class="ui-text-muted flex shrink-0 items-center gap-2 text-[11px]">
+              <span class="ui-surface rounded-lg px-2 py-0.5">{{ entry.groupName }}</span>
+              <span v-if="entry.folderTitle" class="ui-surface flex items-center gap-1 rounded-lg px-2 py-0.5">
                 <Folder class="h-3 w-3" />
                 {{ entry.folderTitle }}
               </span>
-              <CornerDownLeft v-if="idx === selectedIndex" class="h-3.5 w-3.5 text-indigo-300" />
+              <CornerDownLeft v-if="idx === selectedIndex" class="h-3.5 w-3.5" style="color: var(--accent-color)" />
             </div>
           </button>
         </div>

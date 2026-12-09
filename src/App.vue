@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Copy, LayoutGrid, Leaf, Lock, RefreshCw } from 'lucide-vue-next'
-import { DAILY_QUOTES } from '@shared/presets'
+import { Copy, LayoutGrid, Leaf, Loader2, Lock, RefreshCw } from 'lucide-vue-next'
 import BlurAdjustBar from '@/components/common/BlurAdjustBar.vue'
 import ContextMenu from '@/components/common/ContextMenu.vue'
 import ToastContainer from '@/components/common/ToastContainer.vue'
@@ -21,17 +20,25 @@ import NavGrid from '@/components/nav/NavGrid.vue'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
+import { fetchRandomQuote, loadCachedQuote, type QuoteItem } from '@/utils/quote'
 
 const auth = useAuthStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
 
-const quoteIndex = ref(Math.floor(Math.random() * DAILY_QUOTES.length))
+const currentQuote = ref<QuoteItem>(loadCachedQuote())
+const loadingQuote = ref(false)
 const showQuoteActions = ref(false)
 let wheelCooldown = 0
+let colorSchemeQuery: MediaQueryList | null = null
 
 const isMinimal = computed(() => workspace.settings.layoutMode === 'minimal')
-const currentQuote = computed(() => DAILY_QUOTES[quoteIndex.value])
+
+const formattedQuoteAuthor = computed(() => {
+  const author = currentQuote.value.author.trim()
+  if (!author) return ''
+  return author.startsWith('-') ? author : `— ${author}`
+})
 
 const mainPaddingStyle = computed(() => {
   if (isMinimal.value || workspace.settings.sidebar.autoHide) return {}
@@ -54,6 +61,31 @@ watch(
   () => applyThemeAndAccent(),
   { immediate: true },
 )
+
+async function refreshQuote(showError = false) {
+  if (loadingQuote.value) return
+  loadingQuote.value = true
+  try {
+    const next = await fetchRandomQuote()
+    if (next) {
+      currentQuote.value = next
+    } else if (showError) {
+      ui.notify('获取每日一言失败，请稍后重试', 'error')
+    }
+  } finally {
+    loadingQuote.value = false
+  }
+}
+
+async function copyQuote() {
+  const suffix = formattedQuoteAuthor.value ? ` ${formattedQuoteAuthor.value}` : ''
+  try {
+    await navigator.clipboard.writeText(`${currentQuote.value.text}${suffix}`)
+    ui.notify('已复制一言', 'success', 1400)
+  } catch {
+    // 忽略无剪贴板权限
+  }
+}
 
 function onDesktopContextMenu(e: MouseEvent) {
   const items: ContextMenuItem[] = [
@@ -92,7 +124,7 @@ function onDesktopContextMenu(e: MouseEvent) {
       {
         label: '添加网址图标',
         icon: 'Plus',
-        action: () => ui.openAddLinkModal('catalog'),
+        action: () => ui.openAddLinkModal('custom'),
       },
       {
         label: '新建桌面文件夹',
@@ -175,7 +207,6 @@ function onDesktopWheel(e: WheelEvent) {
     return
   }
   const el = e.currentTarget as HTMLElement
-  // 内容本身可垂直滚动时，不劫持滚轮
   if (el.scrollHeight > el.clientHeight + 8) return
 
   const now = Date.now()
@@ -190,21 +221,12 @@ function onDesktopWheel(e: WheelEvent) {
   ui.setActiveGroup(groups[nextIdx].id)
 }
 
-function nextQuote() {
-  quoteIndex.value = (quoteIndex.value + 1) % DAILY_QUOTES.length
-}
-
-async function copyQuote() {
-  try {
-    await navigator.clipboard.writeText(`${currentQuote.value.text} —— ${currentQuote.value.author}`)
-    ui.notify('已复制一言', 'success', 1400)
-  } catch {
-    // 忽略无权限
-  }
-}
-
 onMounted(async () => {
   window.addEventListener('keydown', onGlobalKeyDown)
+  colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
+  colorSchemeQuery.addEventListener('change', applyThemeAndAccent)
+
+  void refreshQuote(false)
   await auth.refreshStatus()
   if (!auth.needsLoginToView) {
     await workspace.pullFromCloud(true)
@@ -213,6 +235,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onGlobalKeyDown)
+  colorSchemeQuery?.removeEventListener('change', applyThemeAndAccent)
 })
 </script>
 
@@ -223,16 +246,16 @@ onUnmounted(() => {
     <!-- 私密模式未登录拦截屏（当 ACCESS_MODE=private 时生效） -->
     <div
       v-if="auth.needsLoginToView"
-      class="flex h-full w-full flex-col items-center justify-center gap-6 px-4 text-center text-white"
+      class="flex h-full w-full flex-col items-center justify-center gap-6 px-4 text-center"
     >
       <ClockHeader />
       <div class="glass-panel w-full max-w-sm rounded-3xl p-6 shadow-2xl">
-        <Lock class="mx-auto mb-3 h-7 w-7 text-indigo-300" />
-        <h1 class="text-base font-semibold">个人私密导航已锁定</h1>
-        <p class="mt-1.5 text-xs text-white/65">输入管理密码解锁并同步你的全部书签导航</p>
+        <Lock class="mx-auto mb-3 h-7 w-7" style="color: var(--accent-color)" />
+        <h1 class="ui-text text-base font-semibold">个人私密导航已锁定</h1>
+        <p class="ui-text-muted mt-1.5 text-xs">输入管理密码解锁并同步你的全部书签导航</p>
         <button
           type="button"
-          class="mt-4 w-full rounded-xl bg-indigo-500 py-2.5 text-sm font-medium text-white hover:bg-indigo-400"
+          class="ui-btn-accent mt-4 w-full rounded-xl py-2.5 text-sm font-medium"
           @click="ui.showAuthModal = true"
         >
           输入密码解锁
@@ -250,6 +273,7 @@ onUnmounted(() => {
           type="button"
           class="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-slate-900/35 text-white/80 backdrop-blur-md transition hover:bg-white/20 hover:text-white"
           :title="isMinimal ? '切换到网址导航模式' : '切换到极简模式'"
+          aria-label="切换极简或网址导航模式"
           @click="workspace.toggleLayoutMode()"
         >
           <LayoutGrid v-if="isMinimal" class="h-4.5 w-4.5" />
@@ -277,22 +301,25 @@ onUnmounted(() => {
           <NavGrid v-if="!isMinimal" class="flex-1" />
         </div>
 
-        <!-- 底部每日一言 -->
+        <!-- 底部每日一言（直连 base.itab.link/yiyan/random?lang=cn） -->
         <footer
           v-if="workspace.settings.showFooterQuote"
-          class="mt-auto flex flex-col items-center pb-5 pt-2 text-center text-xs text-white/75"
+          class="mt-auto flex flex-col items-center pb-5 pt-2 text-center text-xs text-white/80 drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]"
         >
           <div
             class="inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-1.5 transition hover:bg-black/25 hover:text-white"
             @click="showQuoteActions = !showQuoteActions"
           >
             <span>「{{ currentQuote.text }}」</span>
-            <span v-if="showQuoteActions" class="text-white/55">— {{ currentQuote.author }}</span>
+            <span v-if="showQuoteActions && formattedQuoteAuthor" class="text-white/65">
+              {{ formattedQuoteAuthor }}
+            </span>
             <template v-if="showQuoteActions">
               <button
                 type="button"
                 class="rounded-full p-1 hover:bg-white/15"
                 title="复制"
+                aria-label="复制每日一言"
                 @click.stop="copyQuote"
               >
                 <Copy class="h-3.5 w-3.5" />
@@ -301,9 +328,12 @@ onUnmounted(() => {
                 type="button"
                 class="rounded-full p-1 hover:bg-white/15"
                 title="换一句"
-                @click.stop="nextQuote"
+                aria-label="换一句每日一言"
+                :disabled="loadingQuote"
+                @click.stop="refreshQuote(true)"
               >
-                <RefreshCw class="h-3.5 w-3.5" />
+                <Loader2 v-if="loadingQuote" class="h-3.5 w-3.5 animate-spin" />
+                <RefreshCw v-else class="h-3.5 w-3.5" />
               </button>
             </template>
           </div>
@@ -311,7 +341,7 @@ onUnmounted(() => {
       </main>
     </template>
 
-    <!-- 弹窗与浮层 -->
+    <!-- 弹窗与抽屉浮层 -->
     <FolderModal />
     <AddItemModal />
     <QuickSearchModal />

@@ -92,7 +92,11 @@ export const useUiStore = defineStore('ui', () => {
 
   function openEditLinkModal(groupId: string, link: LinkItem, folderId?: string) {
     addModalMode.value = 'edit'
-    editingLink.value = { groupId, folderId, link: structuredClone(link) }
+    editingLink.value = {
+      groupId,
+      folderId,
+      link: JSON.parse(JSON.stringify(link)) as LinkItem,
+    }
     showAddModal.value = true
   }
 

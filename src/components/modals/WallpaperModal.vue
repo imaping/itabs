@@ -134,13 +134,13 @@ function onMaskChange(e: Event) {
   <Transition name="modal-fade">
     <div
       v-if="ui.showWallpaperModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
       @click.self="ui.showWallpaperModal = false"
     >
-      <div class="glass-panel flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl text-white shadow-2xl">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-6 py-4">
+      <div class="glass-panel flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl shadow-2xl">
+        <div class="ui-border flex flex-wrap items-center justify-between gap-2 border-b px-6 py-4">
           <div class="flex flex-wrap items-center gap-3">
-            <h2 class="text-base font-semibold">壁纸库</h2>
+            <h2 class="ui-text text-base font-semibold">壁纸库</h2>
             <div class="flex gap-1 text-xs">
               <button
                 v-for="tab in [
@@ -151,8 +151,8 @@ function onMaskChange(e: Event) {
                 ] as const"
                 :key="tab.id"
                 type="button"
-                class="rounded-xl px-3 py-1.5 transition"
-                :class="activeTab === tab.id ? 'bg-indigo-500 text-white' : 'text-white/75 hover:bg-white/10'"
+                class="rounded-xl px-3 py-1.5 font-medium transition"
+                :class="activeTab === tab.id ? 'ui-btn-accent' : 'ui-btn-secondary bg-transparent'"
                 @click="activeTab = tab.id"
               >
                 {{ tab.label }}
@@ -164,7 +164,7 @@ function onMaskChange(e: Event) {
             <button
               v-if="downloadableWallpaperUrl"
               type="button"
-              class="flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-xs text-white/90 hover:bg-white/18"
+              class="ui-btn-secondary flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs"
               title="在新标签页打开原图下载"
               @click="downloadCurrentWallpaper"
             >
@@ -174,7 +174,7 @@ function onMaskChange(e: Event) {
             <button
               type="button"
               aria-label="关闭壁纸库"
-              class="flex h-8 w-8 items-center justify-center rounded-full text-white/70 hover:bg-white/12 hover:text-white"
+              class="ui-icon-btn flex h-8 w-8 items-center justify-center rounded-full"
               @click="ui.showWallpaperModal = false"
             >
               <X class="h-4.5 w-4.5" />
@@ -185,14 +185,14 @@ function onMaskChange(e: Event) {
         <div class="flex-1 overflow-y-auto p-6">
           <!-- 必应每日壁纸 -->
           <div v-if="activeTab === 'bing'" class="space-y-4">
-            <div class="flex items-center justify-between rounded-2xl border border-white/12 bg-white/6 px-4 py-3 text-xs">
+            <div class="ui-surface flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs">
               <div>
-                <div class="font-medium text-white">每日自动跟随必应官方高清壁纸</div>
-                <div class="mt-0.5 text-white/60">由 Cloudflare Cron 每日缓存到 KV，秒速加载</div>
+                <div class="ui-text font-medium">每日自动跟随必应官方高清壁纸</div>
+                <div class="ui-text-muted mt-0.5">由 Cloudflare Cron 每日缓存到 KV，秒速加载</div>
               </div>
               <button
                 type="button"
-                class="rounded-xl bg-indigo-500 px-3.5 py-1.5 font-medium text-white hover:bg-indigo-400"
+                class="ui-btn-accent shrink-0 rounded-xl px-3.5 py-1.5 font-medium"
                 @click="applyWallpaper('bing', bingItems[0]?.url || '', true)"
               >
                 开启每日自动更新
@@ -200,7 +200,7 @@ function onMaskChange(e: Event) {
             </div>
 
             <div v-if="loadingBing" class="flex justify-center py-12">
-              <Loader2 class="h-6 w-6 animate-spin text-indigo-300" />
+              <Loader2 class="h-6 w-6 animate-spin" style="color: var(--accent-color)" />
             </div>
 
             <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -208,13 +208,13 @@ function onMaskChange(e: Event) {
                 v-for="item in bingItems"
                 :key="item.url"
                 type="button"
-                class="group relative aspect-video overflow-hidden rounded-2xl border border-white/12 text-left transition hover:scale-[1.02]"
+                class="ui-border group relative aspect-video overflow-hidden rounded-2xl border text-left transition hover:scale-[1.02]"
                 @click="applyWallpaper('bing', item.url, false)"
               >
                 <img :src="item.thumbUrl" :alt="item.title" class="h-full w-full object-cover" loading="lazy" />
                 <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-2.5">
                   <div class="truncate text-xs font-medium text-white">{{ item.title }}</div>
-                  <div class="truncate text-[10px] text-white/65">{{ item.date }}</div>
+                  <div class="truncate text-[10px] text-white/70">{{ item.date }}</div>
                 </div>
               </button>
             </div>
@@ -239,12 +239,12 @@ function onMaskChange(e: Event) {
               </button>
             </div>
 
-            <div class="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-4 text-xs">
-              <span>自定义纯色背景：</span>
+            <div class="ui-surface flex items-center gap-3 rounded-2xl p-4 text-xs">
+              <span class="ui-text-secondary">自定义纯色背景：</span>
               <input v-model="solidColor" type="color" class="h-8 w-12 cursor-pointer rounded bg-transparent" />
               <button
                 type="button"
-                class="rounded-xl bg-indigo-500 px-3.5 py-1.5 font-medium text-white hover:bg-indigo-400"
+                class="ui-btn-accent rounded-xl px-3.5 py-1.5 font-medium"
                 @click="applyWallpaper('solid', solidColor)"
               >
                 应用纯色
@@ -254,13 +254,13 @@ function onMaskChange(e: Event) {
 
           <!-- R2 云壁纸 -->
           <div v-else-if="activeTab === 'r2'" class="space-y-4">
-            <div v-if="!auth.canEdit" class="rounded-2xl border border-white/12 bg-white/5 p-6 text-center text-xs text-white/70">
+            <div v-if="!auth.canEdit" class="ui-surface ui-text-secondary rounded-2xl p-6 text-center text-xs">
               解锁编辑权限后，可将高清本地图片上传至你的 Cloudflare R2 存储桶作为永久个人壁纸。
             </div>
 
             <template v-else>
               <label
-                class="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-white/25 bg-white/5 py-5 text-xs font-medium text-white/85 transition hover:border-indigo-400 hover:bg-white/10"
+                class="ui-surface ui-text-secondary flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-dashed py-5 text-xs font-medium transition hover:opacity-90"
               >
                 <Loader2 v-if="uploading" class="h-4 w-4 animate-spin" />
                 <Upload v-else class="h-4 w-4" />
@@ -269,10 +269,10 @@ function onMaskChange(e: Event) {
               </label>
 
               <div v-if="loadingR2" class="flex justify-center py-8">
-                <Loader2 class="h-5 w-5 animate-spin text-indigo-300" />
+                <Loader2 class="h-5 w-5 animate-spin" style="color: var(--accent-color)" />
               </div>
 
-              <div v-else-if="r2Assets.length === 0" class="py-8 text-center text-xs text-white/55">
+              <div v-else-if="r2Assets.length === 0" class="ui-text-muted py-8 text-center text-xs">
                 还没有上传过 R2 壁纸
               </div>
 
@@ -280,7 +280,7 @@ function onMaskChange(e: Event) {
                 <div
                   v-for="asset in r2Assets"
                   :key="asset.id"
-                  class="group relative aspect-video overflow-hidden rounded-2xl border border-white/15"
+                  class="ui-border group relative aspect-video overflow-hidden rounded-2xl border"
                 >
                   <img
                     :src="asset.url"
@@ -304,17 +304,17 @@ function onMaskChange(e: Event) {
 
           <!-- 在线图片 URL -->
           <div v-else class="space-y-4">
-            <label class="block text-xs text-white/75">输入在线高清图片直链 URL</label>
+            <label class="ui-text-secondary block text-xs">输入在线高清图片直链 URL</label>
             <div class="flex gap-2">
               <input
                 v-model="customUrl"
                 type="url"
                 placeholder="https://images.unsplash.com/..."
-                class="flex-1 rounded-xl border border-white/15 bg-white/8 px-3.5 py-2.5 text-sm text-white placeholder-white/45 outline-none focus:border-indigo-400"
+                class="ui-input flex-1 rounded-xl px-3.5 py-2.5 text-sm"
               />
               <button
                 type="button"
-                class="rounded-xl bg-indigo-500 px-5 py-2 text-xs font-medium text-white hover:bg-indigo-400"
+                class="ui-btn-accent rounded-xl px-5 py-2 text-xs font-medium"
                 @click="customUrl.trim() && applyWallpaper('url', customUrl.trim())"
               >
                 应用
@@ -324,32 +324,32 @@ function onMaskChange(e: Event) {
         </div>
 
         <!-- 底部内聚：模糊度 / 遮罩实时调节条 -->
-        <div class="flex flex-wrap items-center gap-4 border-t border-white/10 bg-black/20 px-6 py-3.5 text-xs">
+        <div class="ui-border flex flex-wrap items-center gap-4 border-t px-6 py-3.5 text-xs">
           <label class="flex min-w-[160px] flex-1 items-center gap-2.5">
-            <span class="shrink-0 text-white/75">模糊度 {{ workspace.settings.wallpaper.blur }}px</span>
+            <span class="ui-text-secondary shrink-0">模糊度 {{ workspace.settings.wallpaper.blur }}px</span>
             <input
               type="range"
               min="0"
               max="40"
               :value="workspace.settings.wallpaper.blur"
-              class="w-full accent-indigo-400"
+              class="w-full"
               @input="onBlurChange"
             />
           </label>
           <label class="flex min-w-[160px] flex-1 items-center gap-2.5">
-            <span class="shrink-0 text-white/75">遮罩 {{ workspace.settings.wallpaper.maskOpacity }}%</span>
+            <span class="ui-text-secondary shrink-0">遮罩 {{ workspace.settings.wallpaper.maskOpacity }}%</span>
             <input
               type="range"
               min="0"
               max="90"
               :value="workspace.settings.wallpaper.maskOpacity"
-              class="w-full accent-indigo-400"
+              class="w-full"
               @input="onMaskChange"
             />
           </label>
           <button
             type="button"
-            class="flex shrink-0 items-center gap-1.5 rounded-xl bg-white/12 px-3 py-1.5 text-white/90 hover:bg-white/20"
+            class="ui-btn-secondary flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5"
             @click="openLiveAdjust"
           >
             <Sliders class="h-3.5 w-3.5" />

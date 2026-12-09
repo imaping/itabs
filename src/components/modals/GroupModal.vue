@@ -47,18 +47,18 @@ function submit() {
   <Transition name="modal-fade">
     <div
       v-if="ui.showGroupModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
       @click.self="ui.showGroupModal = false"
     >
-      <div class="glass-panel w-full max-w-md rounded-3xl p-6 text-white shadow-2xl">
+      <div class="glass-panel w-full max-w-md rounded-3xl p-6 shadow-2xl">
         <div class="mb-4 flex items-center justify-between">
-          <h2 class="text-base font-semibold">
+          <h2 class="ui-text text-base font-semibold">
             {{ ui.editingGroup ? '编辑分组' : '新建分组' }}
           </h2>
           <button
             type="button"
             aria-label="关闭分组弹窗"
-            class="flex h-8 w-8 items-center justify-center rounded-full text-white/70 hover:bg-white/12 hover:text-white"
+            class="ui-icon-btn flex h-8 w-8 items-center justify-center rounded-full"
             @click="ui.showGroupModal = false"
           >
             <X class="h-4 w-4" />
@@ -67,30 +67,26 @@ function submit() {
 
         <div class="space-y-4">
           <div>
-            <label class="mb-1.5 block text-xs text-white/75">分组名称</label>
+            <label class="ui-text-secondary mb-1.5 block text-xs">分组名称</label>
             <input
               v-model="name"
               type="text"
               maxlength="16"
               placeholder="如：开发、AI、文档、摸鱼"
-              class="w-full rounded-xl border border-white/15 bg-white/8 px-3 py-2 text-sm text-white placeholder-white/45 outline-none focus:border-indigo-400"
+              class="ui-input w-full rounded-xl px-3 py-2 text-sm"
               @keydown.enter="submit"
             />
           </div>
 
           <div>
-            <label class="mb-1.5 block text-xs text-white/75">选择图标</label>
+            <label class="ui-text-secondary mb-1.5 block text-xs">选择图标</label>
             <div class="grid grid-cols-6 gap-2">
               <button
                 v-for="opt in GROUP_ICON_OPTIONS"
                 :key="opt"
                 type="button"
                 class="flex h-10 items-center justify-center rounded-xl transition"
-                :class="
-                  icon === opt
-                    ? 'bg-indigo-500 text-white shadow-md'
-                    : 'bg-white/8 text-white/75 hover:bg-white/15 hover:text-white'
-                "
+                :class="icon === opt ? 'ui-btn-accent shadow-md' : 'ui-btn-secondary'"
                 @click="icon = opt"
               >
                 <component :is="resolveGroupIcon(opt)" class="h-4.5 w-4.5" />
@@ -101,14 +97,14 @@ function submit() {
           <div class="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              class="rounded-xl bg-white/10 px-4 py-2 text-xs text-white/80 hover:bg-white/15"
+              class="ui-btn-secondary rounded-xl px-4 py-2 text-xs"
               @click="ui.showGroupModal = false"
             >
               取消
             </button>
             <button
               type="button"
-              class="rounded-xl bg-indigo-500 px-5 py-2 text-xs font-medium text-white hover:bg-indigo-400"
+              class="ui-btn-accent rounded-xl px-5 py-2 text-xs font-medium"
               @click="submit"
             >
               确认

@@ -11,7 +11,7 @@ import { api } from '@/utils/api'
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
 
-const activeTab = ref<'catalog' | 'custom'>('catalog')
+const activeTab = ref<'custom' | 'catalog'>('custom')
 const targetGroupId = ref(ui.activeGroupId)
 const catalogCategory = ref('全部')
 const catalogQuery = ref('')
@@ -82,7 +82,7 @@ watch(
       form.bgColor = link.icon.bgColor || '#4f46e5'
       form.textColor = link.icon.textColor || '#ffffff'
     } else {
-      activeTab.value = ui.addModalMode === 'custom' ? 'custom' : 'catalog'
+      activeTab.value = ui.addModalMode === 'catalog' ? 'catalog' : 'custom'
       resetForm()
     }
   },
@@ -92,6 +92,14 @@ function normalizeUrl(raw: string): string {
   const clean = raw.trim()
   if (!clean) return ''
   return /^https?:\/\//i.test(clean) ? clean : `https://${clean}`
+}
+
+function getCatalogFavicon(url: string): string | undefined {
+  try {
+    return `${new URL(url).origin}/favicon.ico`
+  } catch {
+    return undefined
+  }
 }
 
 async function fetchMeta() {
@@ -132,14 +140,6 @@ async function onUploadIcon(e: Event) {
   } finally {
     uploadingIcon.value = false
     ;(e.target as HTMLInputElement).value = ''
-  }
-}
-
-function getCatalogFavicon(url: string): string | undefined {
-  try {
-    return `${new URL(url).origin}/favicon.ico`
-  } catch {
-    return undefined
   }
 }
 
@@ -231,20 +231,20 @@ function saveCustom(continueAdding = false) {
   <Transition name="modal-fade">
     <div
       v-if="ui.showAddModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
       @click.self="ui.showAddModal = false"
     >
-      <div class="glass-panel flex max-h-[86vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl text-white shadow-2xl">
+      <div class="glass-panel flex max-h-[86vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl shadow-2xl">
         <!-- 头部 -->
-        <div class="flex items-center justify-between border-b border-white/10 px-6 py-4">
+        <div class="ui-border flex items-center justify-between border-b px-6 py-4">
           <div class="flex items-center gap-3">
-            <h2 class="text-base font-semibold">
+            <h2 class="ui-text text-base font-semibold">
               {{ isEditMode ? '编辑网址图标' : '添加网址导航' }}
             </h2>
             <select
               v-if="!isEditMode && !targetFolderId"
               v-model="targetGroupId"
-              class="rounded-xl border border-white/15 bg-slate-900/70 px-2.5 py-1 text-xs text-white outline-none"
+              class="ui-input rounded-xl px-2.5 py-1 text-xs"
             >
               <option v-for="g in workspace.groups" :key="g.id" :value="g.id">
                 添加到：{{ g.name }}
@@ -254,7 +254,7 @@ function saveCustom(continueAdding = false) {
           <button
             type="button"
             aria-label="关闭添加网址弹窗"
-            class="flex h-8 w-8 items-center justify-center rounded-full text-white/70 hover:bg-white/12 hover:text-white"
+            class="ui-icon-btn flex h-8 w-8 items-center justify-center rounded-full"
             @click="ui.showAddModal = false"
           >
             <X class="h-4.5 w-4.5" />
@@ -263,41 +263,39 @@ function saveCustom(continueAdding = false) {
 
         <!-- 主体 -->
         <div class="flex min-h-0 flex-1 flex-col sm:flex-row">
-          <!-- 左侧模式切换 -->
           <div
             v-if="!isEditMode"
-            class="flex shrink-0 gap-1 border-b border-white/10 p-3 sm:w-40 sm:flex-col sm:border-r sm:border-b-0"
+            class="ui-border flex shrink-0 gap-1 border-b p-3 sm:w-40 sm:flex-col sm:border-r sm:border-b-0"
           >
             <button
               type="button"
               class="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition"
-              :class="activeTab === 'catalog' ? 'bg-indigo-500 text-white' : 'text-white/75 hover:bg-white/10'"
-              @click="activeTab = 'catalog'"
-            >
-              <Compass class="h-4 w-4" />
-              精选网址库
-            </button>
-            <button
-              type="button"
-              class="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition"
-              :class="activeTab === 'custom' ? 'bg-indigo-500 text-white' : 'text-white/75 hover:bg-white/10'"
+              :class="activeTab === 'custom' ? 'ui-btn-accent' : 'ui-btn-secondary bg-transparent'"
               @click="activeTab = 'custom'"
             >
               <Sparkles class="h-4 w-4" />
               自定义网址
             </button>
+            <button
+              type="button"
+              class="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition"
+              :class="activeTab === 'catalog' ? 'ui-btn-accent' : 'ui-btn-secondary bg-transparent'"
+              @click="activeTab = 'catalog'"
+            >
+              <Compass class="h-4 w-4" />
+              常用精选
+            </button>
           </div>
 
-          <!-- 右侧内容 -->
           <div class="min-h-0 flex-1 overflow-y-auto p-5">
-            <!-- 精选网址库 -->
+            <!-- 常用精选（精简 8 个高频站点） -->
             <div v-if="activeTab === 'catalog' && !isEditMode" class="space-y-4">
               <div class="flex flex-wrap items-center gap-2">
                 <input
                   v-model="catalogQuery"
                   type="text"
-                  placeholder="搜索精选站点名称或网址..."
-                  class="min-w-[200px] flex-1 rounded-xl border border-white/15 bg-white/8 px-3 py-2 text-xs text-white placeholder-white/50 outline-none focus:border-indigo-400"
+                  placeholder="筛选站点..."
+                  class="ui-input min-w-[180px] flex-1 rounded-xl px-3 py-2 text-xs"
                 />
                 <div class="flex flex-wrap gap-1">
                   <button
@@ -305,11 +303,7 @@ function saveCustom(continueAdding = false) {
                     :key="cat"
                     type="button"
                     class="rounded-lg px-2.5 py-1.5 text-xs transition"
-                    :class="
-                      catalogCategory === cat
-                        ? 'bg-white/22 font-medium text-white'
-                        : 'bg-white/5 text-white/70 hover:bg-white/12'
-                    "
+                    :class="catalogCategory === cat ? 'ui-btn-accent font-medium' : 'ui-btn-secondary'"
                     @click="catalogCategory = cat"
                   >
                     {{ cat }}
@@ -321,7 +315,7 @@ function saveCustom(continueAdding = false) {
                 <div
                   v-for="site in filteredCatalog"
                   :key="site.url"
-                  class="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/6 p-3 transition hover:border-white/25 hover:bg-white/10"
+                  class="ui-surface flex items-center justify-between gap-3 rounded-2xl p-3 transition"
                 >
                   <div class="flex min-w-0 items-center gap-3">
                     <SiteIcon
@@ -337,13 +331,13 @@ function saveCustom(continueAdding = false) {
                       :radius-px="12"
                     />
                     <div class="min-w-0">
-                      <div class="truncate text-sm font-medium text-white">{{ site.title }}</div>
-                      <div class="truncate text-xs text-white/60">{{ site.description }}</div>
+                      <div class="ui-text truncate text-sm font-medium">{{ site.title }}</div>
+                      <div class="ui-text-muted truncate text-xs">{{ site.description }}</div>
                     </div>
                   </div>
                   <button
                     type="button"
-                    class="flex shrink-0 items-center gap-1 rounded-xl bg-indigo-500/85 px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-400"
+                    class="ui-btn-accent flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium"
                     @click="quickAddCatalogSite(site)"
                   >
                     <Plus class="h-3.5 w-3.5" />
@@ -355,21 +349,20 @@ function saveCustom(continueAdding = false) {
 
             <!-- 自定义 / 编辑网址表单 -->
             <div v-else class="space-y-4">
-              <!-- URL 与自动抓取 -->
               <div>
-                <label class="mb-1.5 block text-xs text-white/75">网站地址 (URL)</label>
+                <label class="ui-text-secondary mb-1.5 block text-xs">网站地址 (URL)</label>
                 <div class="flex gap-2">
                   <input
                     v-model="form.url"
                     type="text"
                     placeholder="例如 https://github.com"
-                    class="flex-1 rounded-xl border border-white/15 bg-white/8 px-3 py-2 text-sm text-white placeholder-white/45 outline-none focus:border-indigo-400"
+                    class="ui-input flex-1 rounded-xl px-3 py-2 text-sm"
                     @keydown.enter.prevent="fetchMeta"
                   />
                   <button
                     type="button"
                     :disabled="fetchingMeta"
-                    class="flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-500 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-indigo-400 disabled:opacity-60"
+                    class="ui-btn-accent flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium"
                     @click="fetchMeta"
                   >
                     <Loader2 v-if="fetchingMeta" class="h-3.5 w-3.5 animate-spin" />
@@ -381,27 +374,27 @@ function saveCustom(continueAdding = false) {
 
               <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label class="mb-1.5 block text-xs text-white/75">名称</label>
+                  <label class="ui-text-secondary mb-1.5 block text-xs">名称</label>
                   <input
                     v-model="form.title"
                     type="text"
                     placeholder="站点显示名称"
-                    class="w-full rounded-xl border border-white/15 bg-white/8 px-3 py-2 text-sm text-white placeholder-white/45 outline-none focus:border-indigo-400"
+                    class="ui-input w-full rounded-xl px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
-                  <label class="mb-1.5 block text-xs text-white/75">备注（2×1 / 2×2 卡片及搜索展示）</label>
+                  <label class="ui-text-secondary mb-1.5 block text-xs">备注（2×1 / 2×2 卡片及搜索展示）</label>
                   <input
                     v-model="form.description"
                     type="text"
                     placeholder="可选简短说明"
-                    class="w-full rounded-xl border border-white/15 bg-white/8 px-3 py-2 text-sm text-white placeholder-white/45 outline-none focus:border-indigo-400"
+                    class="ui-input w-full rounded-xl px-3 py-2 text-sm"
                   />
                 </div>
               </div>
 
               <!-- 图标样式与实时预览 -->
-              <div class="flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/5 p-4 sm:flex-row sm:items-center">
+              <div class="ui-surface flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center">
                 <div class="flex flex-col items-center gap-2 sm:w-28">
                   <SiteIcon
                     :icon="{
@@ -415,7 +408,7 @@ function saveCustom(continueAdding = false) {
                     :size-px="64"
                     :radius-px="18"
                   />
-                  <span class="text-[11px] text-white/60">图标预览</span>
+                  <span class="ui-text-muted text-[11px]">图标预览</span>
                 </div>
 
                 <div class="flex-1 space-y-3">
@@ -423,7 +416,7 @@ function saveCustom(continueAdding = false) {
                     <button
                       type="button"
                       class="rounded-lg px-2.5 py-1 text-xs transition"
-                      :class="form.iconMode === 'favicon' ? 'bg-indigo-500 text-white' : 'bg-white/10 text-white/75'"
+                      :class="form.iconMode === 'favicon' ? 'ui-btn-accent' : 'ui-btn-secondary'"
                       @click="form.iconMode = 'favicon'"
                     >
                       网站图标
@@ -431,12 +424,12 @@ function saveCustom(continueAdding = false) {
                     <button
                       type="button"
                       class="rounded-lg px-2.5 py-1 text-xs transition"
-                      :class="form.iconMode === 'text' ? 'bg-indigo-500 text-white' : 'bg-white/10 text-white/75'"
+                      :class="form.iconMode === 'text' ? 'ui-btn-accent' : 'ui-btn-secondary'"
                       @click="form.iconMode = 'text'"
                     >
                       纯色文字
                     </button>
-                    <label class="flex cursor-pointer items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-xs text-white/85 hover:bg-white/20">
+                    <label class="ui-btn-secondary flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs">
                       <Loader2 v-if="uploadingIcon" class="h-3.5 w-3.5 animate-spin" />
                       <Upload v-else class="h-3.5 w-3.5" />
                       上传到 R2
@@ -449,7 +442,7 @@ function saveCustom(continueAdding = false) {
                       v-model="form.iconSrc"
                       type="text"
                       placeholder="图标图片 URL（留空自动尝试网站 favicon.ico）"
-                      class="w-full rounded-xl border border-white/15 bg-white/8 px-3 py-1.5 text-xs text-white placeholder-white/45 outline-none"
+                      class="ui-input w-full rounded-xl px-3 py-1.5 text-xs"
                     />
                   </div>
 
@@ -459,7 +452,7 @@ function saveCustom(continueAdding = false) {
                       type="text"
                       maxlength="4"
                       placeholder="文字缩写(兜底)"
-                      class="w-28 rounded-xl border border-white/15 bg-white/8 px-2.5 py-1 text-xs text-white placeholder-white/45 outline-none"
+                      class="ui-input w-28 rounded-xl px-2.5 py-1 text-xs"
                     />
                     <div class="flex flex-wrap items-center gap-1.5">
                       <button
@@ -467,8 +460,8 @@ function saveCustom(continueAdding = false) {
                         :key="color"
                         type="button"
                         class="h-5 w-5 rounded-full transition hover:scale-110"
-                        :class="form.bgColor === color ? 'ring-2 ring-white ring-offset-1 ring-offset-slate-900' : ''"
-                        :style="{ backgroundColor: color }"
+                        :class="form.bgColor === color ? 'ring-2 ring-current ring-offset-1 ring-offset-transparent' : ''"
+                        :style="{ backgroundColor: color, color }"
                         @click="form.bgColor = color"
                       />
                       <input
@@ -483,14 +476,14 @@ function saveCustom(continueAdding = false) {
               </div>
 
               <!-- 规格选择 -->
-              <div v-if="!targetFolderId" class="flex items-center gap-2">
-                <span class="text-xs text-white/75">卡片规格：</span>
+              <div v-if="!targetFolderId" class="flex flex-wrap items-center gap-2">
+                <span class="ui-text-secondary text-xs">卡片规格：</span>
                 <button
                   v-for="size in (['1x1', '2x1', '2x2'] as GridSize[])"
                   :key="size"
                   type="button"
                   class="rounded-xl px-3 py-1 text-xs transition"
-                  :class="form.size === size ? 'bg-indigo-500 text-white' : 'bg-white/10 text-white/75 hover:bg-white/15'"
+                  :class="form.size === size ? 'ui-btn-accent' : 'ui-btn-secondary'"
                   @click="form.size = size"
                 >
                   {{ size === '1x1' ? '1×1 经典图标' : size === '2x1' ? '2×1 横卡' : '2×2 大卡' }}
@@ -502,14 +495,14 @@ function saveCustom(continueAdding = false) {
                 <button
                   v-if="!isEditMode"
                   type="button"
-                  class="rounded-xl border border-white/20 bg-white/8 px-4 py-2 text-xs font-medium text-white transition hover:bg-white/15"
+                  class="ui-btn-secondary rounded-xl px-4 py-2 text-xs font-medium"
                   @click="saveCustom(true)"
                 >
                   保存并继续
                 </button>
                 <button
                   type="button"
-                  class="rounded-xl bg-indigo-500 px-5 py-2 text-xs font-medium text-white transition hover:bg-indigo-400"
+                  class="ui-btn-accent rounded-xl px-5 py-2 text-xs font-medium"
                   @click="saveCustom(false)"
                 >
                   保存

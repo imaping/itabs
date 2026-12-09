@@ -4,6 +4,44 @@
 
 :root {
   --accent-color: #6366f1;
+  --accent-soft: color-mix(in srgb, var(--accent-color) 16%, transparent);
+  --accent-ring: color-mix(in srgb, var(--accent-color) 45%, transparent);
+
+  /* 浅色模式语义变量 */
+  --ui-panel-bg: rgba(248, 250, 252, 0.9);
+  --ui-panel-border: rgba(15, 23, 42, 0.1);
+  --ui-surface: rgba(15, 23, 42, 0.05);
+  --ui-surface-hover: rgba(15, 23, 42, 0.1);
+  --ui-input-bg: rgba(255, 255, 255, 0.85);
+  --ui-text: #0f172a;
+  --ui-text-secondary: #334155;
+  --ui-text-muted: #64748b;
+  --ui-divider: rgba(15, 23, 42, 0.09);
+  --ui-scrollbar: rgba(15, 23, 42, 0.18);
+  --ui-scrollbar-hover: rgba(15, 23, 42, 0.34);
+  --ui-search-bg: 255, 255, 255;
+  --ui-search-text: #0f172a;
+  --ui-search-placeholder: rgba(15, 23, 42, 0.5);
+  --ui-search-border: rgba(255, 255, 255, 0.72);
+}
+
+html.dark {
+  /* 深色模式语义变量 */
+  --ui-panel-bg: rgba(17, 24, 39, 0.8);
+  --ui-panel-border: rgba(255, 255, 255, 0.14);
+  --ui-surface: rgba(255, 255, 255, 0.07);
+  --ui-surface-hover: rgba(255, 255, 255, 0.14);
+  --ui-input-bg: rgba(255, 255, 255, 0.08);
+  --ui-text: #f8fafc;
+  --ui-text-secondary: rgba(248, 250, 252, 0.78);
+  --ui-text-muted: rgba(248, 250, 252, 0.52);
+  --ui-divider: rgba(255, 255, 255, 0.11);
+  --ui-scrollbar: rgba(255, 255, 255, 0.22);
+  --ui-scrollbar-hover: rgba(255, 255, 255, 0.38);
+  --ui-search-bg: 15, 23, 42;
+  --ui-search-text: #ffffff;
+  --ui-search-placeholder: rgba(255, 255, 255, 0.55);
+  --ui-search-border: rgba(255, 255, 255, 0.24);
 }
 
 * {
@@ -19,6 +57,11 @@ body,
   padding: 0;
 }
 
+input[type="range"],
+input[type="checkbox"] {
+  accent-color: var(--accent-color);
+}
+
 /* 自定义极细滚动条 */
 ::-webkit-scrollbar {
   width: 6px;
@@ -30,29 +73,105 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--ui-scrollbar);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.38);
+  background: var(--ui-scrollbar-hover);
 }
 
 .glass-panel {
-  background: rgba(15, 23, 42, 0.72);
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-html:not(.dark) .glass-panel {
-  background: rgba(255, 255, 255, 0.84);
-  border-color: rgba(15, 23, 42, 0.1);
+  background: var(--ui-panel-bg);
+  color: var(--ui-text);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--ui-panel-border);
 }
 
 .glass-tile {
   backdrop-filter: blur(14px) saturate(140%);
   -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+/* 语义化主题辅助类（自动适配深色/浅色与用户主题强调色） */
+.ui-text {
+  color: var(--ui-text);
+}
+
+.ui-text-secondary {
+  color: var(--ui-text-secondary);
+}
+
+.ui-text-muted {
+  color: var(--ui-text-muted);
+}
+
+.ui-border {
+  border-color: var(--ui-divider);
+}
+
+.ui-surface {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-divider);
+}
+
+.ui-btn-secondary {
+  background: var(--ui-surface);
+  color: var(--ui-text-secondary);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ui-btn-secondary:hover {
+  background: var(--ui-surface-hover);
+  color: var(--ui-text);
+}
+
+.ui-btn-accent {
+  background: var(--accent-color);
+  color: #ffffff;
+  transition: filter 0.15s ease, opacity 0.15s ease;
+}
+
+.ui-btn-accent:hover {
+  filter: brightness(1.08);
+}
+
+.ui-btn-accent:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ui-accent-soft {
+  background: var(--accent-soft);
+  border-color: var(--accent-ring);
+}
+
+.ui-input {
+  background: var(--ui-input-bg);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-panel-border);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ui-input::placeholder {
+  color: var(--ui-text-muted);
+}
+
+.ui-input:focus {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.ui-icon-btn {
+  color: var(--ui-text-muted);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ui-icon-btn:hover {
+  background: var(--ui-surface-hover);
+  color: var(--ui-text);
 }
 
 .modal-fade-enter-active,
@@ -64,4 +183,24 @@ html:not(.dark) .glass-panel {
 .modal-fade-leave-to {
   opacity: 0;
   transform: scale(0.97);
+}
+
+.drawer-right-enter-active,
+.drawer-right-leave-active {
+  transition: opacity 0.22s ease;
+}
+
+.drawer-right-enter-active .drawer-sheet,
+.drawer-right-leave-active .drawer-sheet {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.drawer-right-enter-from,
+.drawer-right-leave-to {
+  opacity: 0;
+}
+
+.drawer-right-enter-from .drawer-sheet,
+.drawer-right-leave-to .drawer-sheet {
+  transform: translateX(100%);
 }

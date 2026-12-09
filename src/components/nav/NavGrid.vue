@@ -126,7 +126,7 @@ function onDragEnd() {
       type="button"
       class="group col-span-1 row-span-1 flex flex-col items-center justify-start gap-2 rounded-2xl text-center transition"
       title="添加网址图标"
-      @click="ui.openAddLinkModal('catalog')"
+      @click="ui.openAddLinkModal('custom')"
     >
       <div
         class="flex items-center justify-center border border-dashed border-white/30 bg-white/10 text-white/75 backdrop-blur-md transition group-hover:-translate-y-0.5 group-hover:border-white/60 group-hover:bg-white/20 group-hover:text-white"

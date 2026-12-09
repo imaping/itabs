@@ -147,7 +147,8 @@ function onContextMenu(e: MouseEvent) {
     </div>
     <span
       v-if="iconCfg.showLabel"
-      class="w-full truncate px-0.5 leading-5 font-medium text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.75)]"
+      class="w-full truncate px-0.5 leading-5 font-medium"
+      :class="folderId ? 'ui-text' : 'text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.75)]'"
       :style="{ fontSize: `${iconCfg.labelSize}px` }"
     >
       {{ item.title }}

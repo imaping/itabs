@@ -66,13 +66,13 @@ onUnmounted(() => {
   <Teleport to="body">
     <div
       v-if="ui.contextMenu.visible"
-      class="glass-panel fixed z-[100] min-w-[204px] rounded-2xl p-1.5 text-sm text-white shadow-[0_14px_40px_rgba(0,0,0,0.45)]"
+      class="glass-panel fixed z-[100] min-w-[208px] rounded-2xl p-1.5 text-sm shadow-[0_14px_40px_rgba(0,0,0,0.32)]"
       :style="{ left: `${ui.contextMenu.x}px`, top: `${ui.contextMenu.y}px` }"
       @click.stop
       @contextmenu.prevent
     >
       <template v-for="(item, idx) in ui.contextMenu.items" :key="idx">
-        <div v-if="item.divider" class="my-1 h-px bg-white/12" />
+        <div v-if="item.divider" class="ui-border my-1 border-t" />
         <button
           v-else
           type="button"
@@ -80,8 +80,8 @@ onUnmounted(() => {
           class="flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-1.5 text-left text-[13px] transition disabled:cursor-not-allowed disabled:opacity-40"
           :class="
             item.danger
-              ? 'text-rose-300 hover:bg-rose-500/25 hover:text-rose-100'
-              : 'text-white/90 hover:bg-white/15'
+              ? 'text-rose-500 hover:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25'
+              : 'ui-btn-secondary bg-transparent'
           "
           @click="item.action?.(); ui.closeContextMenu()"
         >
@@ -93,7 +93,7 @@ onUnmounted(() => {
             />
             <span class="truncate">{{ item.label }}</span>
           </span>
-          <span v-if="item.shortcut" class="shrink-0 text-[11px] text-white/45">
+          <span v-if="item.shortcut" class="ui-text-muted shrink-0 text-[11px]">
             {{ item.shortcut }}
           </span>
         </button>
