@@ -20,6 +20,9 @@ importers:
       pinia:
         specifier: ^3.0.2
         version: 3.0.4(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3))
+      tyme4ts:
+        specifier: ^1.5.6
+        version: 1.5.6
       vue:
         specifier: ^3.5.13
         version: 3.5.47(typescript@5.9.3)
@@ -1442,6 +1445,9 @@ packages:
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
 
+  tyme4ts@1.5.6:
+    resolution: {integrity: sha512-duqoMhKeqTta5/e62fz6Vov1mulM6QLhbpkTvsUBF185zjfyxlmoxLaCrp94p66Q7w72yqE3RSO/7GnCY3pyLA==}
+
   typescript@5.9.3:
     resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
     engines: {node: '>=14.17'}
@@ -2691,6 +2697,8 @@ snapshots:
 
   tslib@2.9.1:
     optional: true
+
+  tyme4ts@1.5.6: {}
 
   typescript@5.9.3: {}
 

@@ -8,6 +8,7 @@ import { mediaRoutes } from './routes/media'
 import { wallpaperRoutes } from './routes/wallpaper'
 import { searchRoutes } from './routes/search'
 import { weatherRoutes } from './routes/weather'
+import { calendarRoutes } from './routes/calendar'
 import { refreshBingWallpapers } from './jobs/bing'
 import type { AppEnv, WorkerBindings } from './types'
 
@@ -25,6 +26,7 @@ app.route('/media', mediaRoutes)
 app.route('/wallpaper', wallpaperRoutes)
 app.route('/search', searchRoutes)
 app.route('/weather', weatherRoutes)
+app.route('/calendar', calendarRoutes)
 
 app.notFound((c) => c.json({ error: 'API endpoint not found' }, 404))
 

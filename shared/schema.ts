@@ -238,3 +238,14 @@ export interface WeatherForecastResponse {
   hourly: WeatherHourlyItem[]
   daily: WeatherDailyItem[]
 }
+
+export interface HolidayDayInfo {
+  name: string
+  isRest: boolean
+  isWork: boolean
+}
+
+export interface YearHolidaysResponse {
+  year: number
+  days: Record<string, HolidayDayInfo>
+}

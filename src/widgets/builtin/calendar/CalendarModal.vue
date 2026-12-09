@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Calculator, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import { Calculator, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Compass, Moon, X } from 'lucide-vue-next'
 import type { GridSize, WidgetItem } from '@shared/schema'
 import {
   buildDayCell,
   buildMonthGrid,
+  ensureYearHolidaysLoaded,
   formatIsoDate,
-  getAlmanacTips,
+  getAlmanacDetail,
   getConstellation,
   getDayOfYear,
-  getGanZhiYear,
+  getHolidayJumpsForYear,
   getISOWeekNumber,
   getWeekdayFull,
   isSameDay,
@@ -31,6 +32,7 @@ const activeTab = ref<'calendar' | 'tools'>('calendar')
 const viewYear = ref(today.getFullYear())
 const viewMonth = ref(today.getMonth()) // 0..11
 const selectedDate = ref(new Date(today.getFullYear(), today.getMonth(), today.getDate()))
+const selectedHolidayJump = ref('')
 
 // 日期工具状态
 const diffStart = ref(formatIsoDate(today))
@@ -46,15 +48,24 @@ const weekHeaders = computed(() =>
     : ['一', '二', '三', '四', '五', '六', '日'],
 )
 
+const holidayJumps = computed(() => getHolidayJumpsForYear(viewYear.value))
+
+watch(
+  viewYear,
+  (y) => {
+    void ensureYearHolidaysLoaded(y)
+  },
+  { immediate: true },
+)
+
 const monthCells = computed(() => buildMonthGrid(viewYear.value, viewMonth.value, weekStartsOn.value, today))
 
 const selectedCell = computed(() =>
   buildDayCell(selectedDate.value, selectedDate.value.getMonth(), today),
 )
 
-const ganZhiInfo = computed(() => getGanZhiYear(selectedDate.value))
+const almanac = computed(() => getAlmanacDetail(selectedDate.value))
 const constellation = computed(() => getConstellation(selectedDate.value))
-const almanac = computed(() => getAlmanacTips(selectedDate.value))
 const selectedDayOfYear = computed(() => getDayOfYear(selectedDate.value))
 const selectedWeekNum = computed(() => getISOWeekNumber(selectedDate.value))
 
@@ -122,6 +133,7 @@ function jumpToday() {
   viewYear.value = today.getFullYear()
   viewMonth.value = today.getMonth()
   selectedDate.value = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  selectedHolidayJump.value = ''
 }
 
 function selectDay(date: Date) {
@@ -129,6 +141,14 @@ function selectDay(date: Date) {
   if (date.getFullYear() !== viewYear.value || date.getMonth() !== viewMonth.value) {
     viewYear.value = date.getFullYear()
     viewMonth.value = date.getMonth()
+  }
+}
+
+function onHolidayJumpChange() {
+  if (!selectedHolidayJump.value) return
+  const d = new Date(`${selectedHolidayJump.value}T00:00:00`)
+  if (!Number.isNaN(d.getTime())) {
+    selectDay(d)
   }
 }
 
@@ -146,7 +166,7 @@ function toggleWeekStart() {
         <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-500 text-white shadow-sm">
           <CalendarIcon class="h-4 w-4" />
         </div>
-        <span class="ui-text text-sm font-semibold">万年历</span>
+        <span class="ui-text text-sm font-semibold">万年历 · 老黄历</span>
       </div>
 
       <div class="ui-surface flex rounded-xl p-1">
@@ -186,7 +206,7 @@ function toggleWeekStart() {
       <div class="ui-border flex flex-col p-5 lg:col-span-8 lg:border-r">
         <!-- 工具栏 -->
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               class="ui-btn-secondary flex h-8 w-8 items-center justify-center rounded-xl"
@@ -215,6 +235,17 @@ function toggleWeekStart() {
             >
               <ChevronRight class="h-4 w-4" />
             </button>
+
+            <select
+              v-model="selectedHolidayJump"
+              class="ui-input rounded-xl px-2.5 py-1 text-xs"
+              @change="onHolidayJumpChange"
+            >
+              <option value="">{{ viewYear }} 假期安排</option>
+              <option v-for="h in holidayJumps" :key="h.date" :value="h.date">
+                {{ h.label }}
+              </option>
+            </select>
           </div>
 
           <div class="flex items-center gap-2">
@@ -254,26 +285,46 @@ function toggleWeekStart() {
             v-for="cell in monthCells"
             :key="cell.iso"
             type="button"
-            class="relative flex min-h-[58px] flex-col items-center justify-center rounded-2xl border p-1.5 transition"
+            class="relative flex min-h-[60px] flex-col items-center justify-center rounded-2xl border p-1.5 transition"
             :class="[
               isSameDay(cell.date, selectedDate)
                 ? 'border-[var(--accent-color)] bg-[var(--accent-soft)] shadow-sm'
                 : cell.isToday
-                  ? 'border-rose-400/60 bg-rose-500/10'
-                  : 'border-transparent hover:bg-[var(--ui-surface)]',
+                  ? 'border-rose-400/70 bg-rose-500/10'
+                  : cell.holidayType === 'rest'
+                    ? 'border-rose-500/15 bg-rose-500/5 hover:bg-rose-500/10'
+                    : 'border-transparent hover:bg-[var(--ui-surface)]',
               !cell.inCurrentMonth ? 'opacity-35' : '',
             ]"
             @click="selectDay(cell.date)"
           >
+            <!-- 休 / 班 / 今 角标 -->
+            <span
+              v-if="cell.holidayType === 'rest'"
+              class="absolute top-1 left-1.5 rounded bg-rose-500 px-1 text-[9px] font-semibold text-white"
+            >
+              休
+            </span>
+            <span
+              v-else-if="cell.holidayType === 'work'"
+              class="absolute top-1 left-1.5 rounded bg-slate-500 px-1 text-[9px] font-semibold text-white"
+            >
+              班
+            </span>
             <span
               v-if="cell.isToday"
-              class="absolute top-1 right-1.5 rounded bg-rose-500 px-1 text-[9px] font-semibold text-white"
+              class="absolute top-1 right-1.5 rounded bg-[var(--accent-color)] px-1 text-[9px] font-semibold text-white"
             >
               今
             </span>
+
             <span
               class="text-base font-semibold leading-tight"
-              :class="cell.isWeekend ? 'text-rose-500' : 'ui-text'"
+              :class="
+                cell.holidayType === 'rest' || (cell.isWeekend && cell.holidayType !== 'work')
+                  ? 'text-rose-500'
+                  : 'ui-text'
+              "
             >
               {{ cell.day }}
             </span>
@@ -287,46 +338,53 @@ function toggleWeekStart() {
         </div>
       </div>
 
-      <!-- 右侧选中日期与老黄历详情 -->
-      <aside class="flex flex-col gap-4 p-5 lg:col-span-4">
+      <!-- 右侧选中日期与真实老黄历详情 -->
+      <aside class="flex flex-col gap-3.5 overflow-y-auto p-5 lg:col-span-4">
         <div class="rounded-2xl bg-gradient-to-br from-rose-500 to-red-500 p-4 text-center text-white shadow-lg">
           <div class="text-xs opacity-90">
             {{ selectedDate.getFullYear() }}年{{ selectedDate.getMonth() + 1 }}月 · {{ getWeekdayFull(selectedDate) }}
           </div>
-          <div class="my-2 text-5xl font-bold leading-none">{{ selectedDate.getDate() }}</div>
+          <div class="my-1.5 text-5xl font-bold leading-none">{{ selectedDate.getDate() }}</div>
           <div class="text-xs font-medium">
             农历 {{ selectedCell.lunarFull }}
             <span v-if="selectedCell.festival || selectedCell.solarTerm" class="ml-1 rounded-full bg-white/20 px-2 py-0.5">
               {{ selectedCell.festival || selectedCell.solarTerm }}
             </span>
           </div>
-          <div class="mt-2 text-[11px] opacity-85">
-            {{ ganZhiInfo.ganZhi }}（{{ ganZhiInfo.zodiac }}年） · {{ constellation }}
+          <div class="mt-2 text-[11px] opacity-90">
+            {{ almanac.yearGanZhi }}年（{{ almanac.zodiac }}） · {{ almanac.monthGanZhi }}月 · {{ almanac.dayGanZhi }}日
           </div>
         </div>
 
+        <!-- 年内计数与值神/五行 -->
         <div class="ui-surface grid grid-cols-3 gap-2 rounded-2xl p-3 text-center">
           <div>
             <div class="ui-text-muted text-[10px]">年内第几天</div>
-            <div class="ui-text mt-0.5 text-sm font-semibold">{{ selectedDayOfYear }}</div>
+            <div class="ui-text mt-0.5 text-xs font-semibold">{{ selectedDayOfYear }}天 / {{ selectedWeekNum }}周</div>
           </div>
           <div>
-            <div class="ui-text-muted text-[10px]">年内第几周</div>
-            <div class="ui-text mt-0.5 text-sm font-semibold">第{{ selectedWeekNum }}周</div>
-          </div>
-          <div>
-            <div class="ui-text-muted text-[10px]">距今天数</div>
-            <div class="ui-text mt-0.5 text-sm font-semibold">
-              {{ daysFromToday === 0 ? '今天' : daysFromToday > 0 ? `+${daysFromToday}天` : `${daysFromToday}天` }}
+            <div class="ui-text-muted text-[10px]">建除 · 值神</div>
+            <div class="mt-0.5 text-xs font-semibold" :class="almanac.isYellowRoad ? 'text-amber-500' : 'ui-text'">
+              {{ almanac.jianChu }}日 · {{ almanac.zhiShen }}
             </div>
+          </div>
+          <div>
+            <div class="ui-text-muted text-[10px]">纳音 · 星座</div>
+            <div class="ui-text mt-0.5 text-xs font-semibold">{{ almanac.dayNaYin }}</div>
           </div>
         </div>
 
-        <div class="ui-surface space-y-3 rounded-2xl p-4">
-          <div class="flex items-center gap-1.5 text-xs font-semibold">
-            <Sparkles class="h-3.5 w-3.5 text-amber-500" />
-            <span class="ui-text">每日指南</span>
+        <!-- 传统宜忌 -->
+        <div class="ui-surface space-y-2.5 rounded-2xl p-3.5">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="ui-text-muted">
+              {{ almanac.isYellowRoad ? '黄道吉日' : '黑道日' }} · {{ constellation }}
+            </span>
+            <span class="ui-text-muted">
+              {{ daysFromToday === 0 ? '今天' : daysFromToday > 0 ? `${daysFromToday} 天后` : `${Math.abs(daysFromToday)} 天前` }}
+            </span>
           </div>
+
           <div class="flex items-start gap-2.5">
             <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-xs font-bold text-emerald-500">
               宜
@@ -341,6 +399,7 @@ function toggleWeekStart() {
               </span>
             </div>
           </div>
+
           <div class="flex items-start gap-2.5">
             <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-xs font-bold text-rose-500">
               忌
@@ -354,6 +413,44 @@ function toggleWeekStart() {
                 {{ tip }}
               </span>
             </div>
+          </div>
+        </div>
+
+        <!-- 冲煞、吉神方位、月相与物候 -->
+        <div class="ui-surface space-y-2 rounded-2xl p-3.5 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="ui-text-muted flex items-center gap-1">
+              <Compass class="h-3.5 w-3.5 opacity-75" />
+              冲煞
+            </span>
+            <span class="ui-text font-medium">{{ almanac.clashText }} 煞{{ almanac.shaDirection }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="ui-text-muted">吉神方位</span>
+            <span class="ui-text text-right font-medium">
+              喜{{ almanac.xiShen }} · 福{{ almanac.fuShen }} · 财{{ almanac.caiShen }}
+            </span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="ui-text-muted">贵神方位</span>
+            <span class="ui-text font-medium">
+              阳贵{{ almanac.yangGuiShen }} · 阴贵{{ almanac.yinGuiShen }}
+            </span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="ui-text-muted flex items-center gap-1">
+              <Moon class="h-3.5 w-3.5 opacity-75" />
+              月相
+            </span>
+            <span class="ui-text font-medium">{{ almanac.moonPhase }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="ui-text-muted">物候</span>
+            <span class="ui-text font-medium">{{ almanac.pentadText }}</span>
+          </div>
+          <div class="ui-border border-t pt-2 text-[11px] leading-relaxed">
+            <span class="ui-text-muted">彭祖百忌：</span>
+            <span class="ui-text-secondary">{{ almanac.pengZu }}</span>
           </div>
         </div>
       </aside>

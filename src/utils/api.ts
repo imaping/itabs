@@ -8,6 +8,7 @@ import type {
   WeatherForecastResponse,
   WeatherLocation,
   WorkspaceResponse,
+  YearHolidaysResponse,
 } from '@shared/schema'
 
 export class ApiError extends Error {
@@ -130,4 +131,7 @@ export const api = {
 
   searchWeatherCity: (q: string) =>
     requestJson<{ items: WeatherLocation[] }>(`/api/weather/search?q=${encodeURIComponent(q)}`),
+
+  getYearHolidays: (year: number) =>
+    requestJson<YearHolidaysResponse>(`/api/calendar/holidays?year=${year}`),
 }
