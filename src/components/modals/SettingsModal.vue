@@ -416,16 +416,16 @@ function formatTime(ts: number): string {
                   <div>
                     <div class="ui-text flex items-center gap-1 font-medium">
                       <Sparkles class="h-3.5 w-3.5" style="color: var(--accent-color)" />
-                      一键升级官网图标
+                      一键统一托管官网图标
                     </div>
-                    <div class="ui-text-muted mt-0.5 text-[11px]">将纯色文字图标自动切换为站点 Favicon</div>
+                    <div class="ui-text-muted mt-0.5 text-[11px]">将纯色文字与旧外链图标统一迁移至云端缓存托管</div>
                   </div>
                   <button
                     type="button"
                     class="ui-btn-accent shrink-0 rounded-xl px-3 py-1.5 font-medium"
                     @click="workspace.upgradeTextIconsToFavicon()"
                   >
-                    升级
+                    统一升级
                   </button>
                 </div>
               </section>

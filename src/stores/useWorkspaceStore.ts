@@ -1,5 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { findBrandByUrl } from '@shared/brands'
+import { buildIconProxyUrl, isManagedIconUrl } from '@shared/icon'
 import { createDefaultWorkspace, DEFAULT_SETTINGS } from '@shared/presets'
 import {
   WorkspacePayloadSchema,
@@ -12,6 +14,7 @@ import {
   type WorkspacePayload,
 } from '@shared/schema'
 import { api, ApiError } from '@/utils/api'
+import { clearIconStatusByPrefix } from '@/utils/iconCache'
 import { useAuthStore } from './useAuthStore'
 import { useUiStore } from './useUiStore'
 
@@ -609,39 +612,31 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   /**
-   * 一键将当前工作区中仍使用纯色文字模式的网址升级为官网 Favicon（保留原文字色块作兜底）
+   * 一键将当前工作区中的纯色文字图标与旧版外链图标统一升级为服务端托管图标（R2 + Edge 缓存）
    */
   function upgradeTextIconsToFavicon() {
     if (!requireEditable()) return
-    const presetIconByUrl = new Map<string, string>()
-    const def = createDefaultWorkspace()
-    for (const g of def.groups) {
-      for (const item of g.items) {
-        if (item.type === 'link' && item.icon.src) {
-          presetIconByUrl.set(item.url, item.icon.src)
-        } else if (item.type === 'folder') {
-          for (const child of item.children) {
-            if (child.icon.src) presetIconByUrl.set(child.url, child.icon.src)
-          }
-        }
-      }
-    }
 
     let updatedCount = 0
     const upgradeLink = (link: LinkItem) => {
-      if (link.icon.mode !== 'text') return
-      let src = presetIconByUrl.get(link.url)
-      if (!src) {
-        try {
-          src = `${new URL(link.url).origin}/favicon.ico`
-        } catch {
-          return
-        }
-      }
+      if (link.icon.mode === 'upload') return
+      const brandBg = findBrandByUrl(link.url)?.bgColor
+      const targetBg = brandBg || (link.icon.mode === 'text' ? '#ffffff' : link.icon.bgColor || '#ffffff')
+      const needsUpgrade =
+        link.icon.mode === 'text' ||
+        !link.icon.src ||
+        !isManagedIconUrl(link.icon.src) ||
+        (Boolean(brandBg) && link.icon.bgColor !== brandBg)
+      if (!needsUpgrade) return
+
+      const proxySrc = buildIconProxyUrl(link.url)
+      if (!proxySrc) return
+
       link.icon = {
         ...link.icon,
         mode: 'favicon',
-        src,
+        src: proxySrc,
+        bgColor: targetBg,
       }
       updatedCount++
     }
@@ -653,11 +648,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       }
     }
 
+    clearIconStatusByPrefix('/api/icon')
+
     if (updatedCount > 0) {
-      scheduleSync('批量升级官网图标')
-      useUiStore().notify(`已为 ${updatedCount} 个网址启用官网图标`, 'success')
+      scheduleSync('统一托管官网图标')
+      useUiStore().notify(`已将 ${updatedCount} 个网址图标统一升级为云端托管`, 'success')
     } else {
-      useUiStore().notify('所有网址已启用图标，无需更新', 'info')
+      useUiStore().notify('所有网址图标均已统一托管，无需更新', 'info')
     }
   }
 

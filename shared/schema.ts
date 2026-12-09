@@ -187,4 +187,5 @@ export interface SiteMetaResult {
   title: string
   description?: string
   favicon?: string
+  bgColor?: string
 }

@@ -1,3 +1,4 @@
+import { buildIconProxyUrl } from './icon'
 import type { SearchEngine, Settings, WorkspacePayload } from './schema'
 
 export const GROUP_ICON_OPTIONS = [
@@ -245,9 +246,9 @@ export function createDefaultWorkspace(): WorkspacePayload {
             size: '1x1',
             icon: {
               mode: 'favicon',
-              src: 'https://github.com/favicon.ico',
+              src: buildIconProxyUrl('https://github.com'),
               text: 'GH',
-              bgColor: '#18181b',
+              bgColor: '#000000',
               textColor: '#ffffff',
             },
           },
@@ -260,9 +261,9 @@ export function createDefaultWorkspace(): WorkspacePayload {
             size: '2x1',
             icon: {
               mode: 'favicon',
-              src: 'https://www.cloudflare.com/favicon.ico',
+              src: buildIconProxyUrl('https://www.cloudflare.com'),
               text: 'CF',
-              bgColor: '#f97316',
+              bgColor: '#f38020',
               textColor: '#ffffff',
             },
           },

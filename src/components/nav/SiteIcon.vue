@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { resolveIconImageSrc } from '@shared/icon'
+import { ICON_BG_PALETTE } from '@shared/presets'
 import type { LinkIconConfig } from '@shared/schema'
+import { getIconStatus, markIconError, markIconLoaded } from '@/utils/iconCache'
 
 const props = defineProps<{
   icon: LinkIconConfig
@@ -11,16 +14,18 @@ const props = defineProps<{
   compact?: boolean
 }>()
 
-const imgLoaded = ref(false)
-const imgFailed = ref(false)
+const resolvedSrc = computed(() => resolveIconImageSrc(props.icon, props.url))
 
-watch(
-  () => [props.icon.mode, props.icon.src],
-  () => {
-    imgLoaded.value = false
-    imgFailed.value = false
-  },
-)
+// 仅在真实触发加载失败（或会话内已确认失败）时才降级为文字图标，加载中绝不先显示文字图标
+const imgFailed = ref(Boolean(resolvedSrc.value && getIconStatus(resolvedSrc.value) === 'error'))
+
+watch(resolvedSrc, (nextSrc) => {
+  imgFailed.value = Boolean(nextSrc && getIconStatus(nextSrc) === 'error')
+})
+
+const isTextMode = computed(() => {
+  return props.icon.mode === 'text' || !resolvedSrc.value || imgFailed.value
+})
 
 const displayText = computed(() => {
   if (props.icon.text?.trim()) return props.icon.text.trim().slice(0, 4)
@@ -29,55 +34,111 @@ const displayText = computed(() => {
   return clean.slice(0, 3).toUpperCase() || 'W'
 })
 
-const shouldAttemptImage = computed(() => {
-  return (props.icon.mode === 'favicon' || props.icon.mode === 'upload') && Boolean(props.icon.src) && !imgFailed.value
+const textWeight = computed(() => {
+  let weight = 0
+  for (const ch of displayText.value) {
+    weight += ch.charCodeAt(0) > 255 ? 2 : 1
+  }
+  return weight
 })
 
-const imageReady = computed(() => shouldAttemptImage.value && imgLoaded.value)
+const textSizeClass = computed(() => {
+  if (props.compact) {
+    return textWeight.value >= 5 ? 'text-[8px]' : 'text-[9px]'
+  }
+  if (textWeight.value >= 6) return 'text-[11px]'
+  if (textWeight.value >= 4) return 'text-xs'
+  return 'text-base'
+})
+
+function isLightOrTransparentBg(color?: string): boolean {
+  if (!color) return true
+  const c = color.trim().toLowerCase()
+  return c === 'transparent' || c === '#fff' || c === '#ffffff' || c.startsWith('rgba(255, 255, 255')
+}
+
+function pickFallbackColor(seed: string): string {
+  let hash = 0
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0
+  }
+  return ICON_BG_PALETTE[hash % ICON_BG_PALETTE.length]
+}
+
+const resolvedBgColor = computed(() => {
+  const configured = props.icon.bgColor?.trim()
+  if (!isTextMode.value) {
+    // 图片模式共用 bgColor（对齐 go.itab.link 的 --icon-bg-color），缺省为干净白底
+    return configured || '#ffffff'
+  }
+  // 文字模式下：若用户主动选了纯色文字且设为白底，自动配深色文字；若为图片失败自动降级，避免白底白字
+  if (imgFailed.value && isLightOrTransparentBg(configured)) {
+    return pickFallbackColor(props.title || props.url || 'site')
+  }
+  return configured || pickFallbackColor(props.title || props.url || 'site')
+})
+
+const resolvedTextColor = computed(() => {
+  if (props.icon.textColor?.trim() && !isLightOrTransparentBg(resolvedBgColor.value)) {
+    return props.icon.textColor
+  }
+  if (isLightOrTransparentBg(resolvedBgColor.value)) {
+    return '#1e293b'
+  }
+  return props.icon.textColor || '#ffffff'
+})
+
+// 对齐 go.itab.link：<img> 始终 100% 满框无多余 padding；用户上传图用 cover 铺满，托管站点图标用 contain 既满幅又不裁断非方形 Logo
+const imageFitClass = computed(() => {
+  if (props.icon.mode === 'upload') {
+    return 'object-cover'
+  }
+  return 'object-contain'
+})
 
 const boxStyle = computed(() => ({
   width: props.sizePx ? `${props.sizePx}px` : '100%',
   height: props.sizePx ? `${props.sizePx}px` : '100%',
   borderRadius: props.radiusPx !== undefined ? `${props.radiusPx}px` : '16px',
-  background: imageReady.value
-    ? props.icon.mode === 'upload'
-      ? 'transparent'
-      : 'rgba(255, 255, 255, 0.94)'
-    : props.icon.bgColor || '#4f46e5',
-  color: props.icon.textColor || '#ffffff',
+  backgroundColor: resolvedBgColor.value,
+  color: resolvedTextColor.value,
 }))
+
+function handleLoad() {
+  markIconLoaded(resolvedSrc.value)
+}
+
+function handleError() {
+  markIconError(resolvedSrc.value)
+  imgFailed.value = true
+}
 </script>
 
 <template>
   <div
-    class="relative flex shrink-0 items-center justify-center overflow-hidden shadow-md transition-colors duration-200"
+    class="relative flex shrink-0 items-center justify-center overflow-hidden shadow-md"
     :style="boxStyle"
   >
-    <!-- 图片加载完成前或失败时始终展示纯色文字占位，杜绝空白白块 -->
+    <!-- 仅纯文字模式或图片真实加载失败降级时才渲染文字图标 -->
     <span
-      v-if="!imageReady"
-      class="font-bold tracking-tight select-none"
-      :class="compact ? 'text-[9px]' : displayText.length >= 3 ? 'text-xs' : 'text-base'"
+      v-if="isTextMode"
+      class="whitespace-nowrap px-1 font-bold tracking-tight select-none"
+      :class="textSizeClass"
     >
       {{ displayText }}
     </span>
 
+    <!-- 图片模式直接 100% 满框渲染可见 <img>，加载前由容器背景色承接 -->
     <img
-      v-if="shouldAttemptImage"
-      :src="icon.src"
+      v-else
+      :src="resolvedSrc"
       :alt="title"
-      referrerpolicy="no-referrer"
-      class="transition-opacity duration-200"
-      :class="[
-        icon.mode === 'upload'
-          ? 'h-full w-full object-cover'
-          : compact
-            ? 'h-4/5 w-4/5 object-contain'
-            : 'h-[62%] w-[62%] object-contain',
-        imageReady ? 'opacity-100' : 'pointer-events-none absolute opacity-0',
-      ]"
-      @load="imgLoaded = true"
-      @error="imgFailed = true; imgLoaded = false"
+      draggable="false"
+      decoding="async"
+      class="pointer-events-none block h-full w-full select-none"
+      :class="imageFitClass"
+      @load="handleLoad"
+      @error="handleError"
     />
   </div>
 </template>

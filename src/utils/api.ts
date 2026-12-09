@@ -75,8 +75,10 @@ export const api = {
       method: 'DELETE',
     }),
 
-  fetchSiteMeta: (url: string) =>
-    requestJson<SiteMetaResult>(`/api/meta/fetch?url=${encodeURIComponent(url)}`),
+  fetchSiteMeta: (url: string, refresh = false) =>
+    requestJson<SiteMetaResult>(
+      `/api/meta/fetch?url=${encodeURIComponent(url)}${refresh ? '&refresh=1' : ''}`,
+    ),
 
   getSearchSuggestions: (engine: string, q: string) =>
     requestJson<{ suggestions: string[] }>(

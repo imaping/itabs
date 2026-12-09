@@ -1,17 +1,10 @@
-import { ICON_BG_PALETTE } from '@shared/presets'
+import { findBrandByUrl } from '@shared/brands'
+import { buildIconProxyUrl } from '@shared/icon'
 import type { LinkItem } from '@shared/schema'
 
 export interface ParsedBookmarkGroup {
   name: string
   links: LinkItem[]
-}
-
-function pickColorByTitle(title: string): string {
-  let hash = 0
-  for (let i = 0; i < title.length; i++) {
-    hash = (hash * 31 + title.charCodeAt(i)) >>> 0
-  }
-  return ICON_BG_PALETTE[hash % ICON_BG_PALETTE.length]
 }
 
 function makeShortText(title: string): string {
@@ -35,28 +28,33 @@ export function parseBookmarksHtml(htmlText: string): ParsedBookmarkGroup[] {
     const normalizedGroup = groupName.trim() || '导入书签'
     const list = groupMap.get(normalizedGroup) ?? []
 
-    let originFavicon: string | undefined
+    const proxyFavicon = buildIconProxyUrl(url)
+    if (!proxyFavicon) return
+
+    // Schema 限制 src <= 2048，仅保留极小内联图标；其余统一走服务端代理并自动落入 R2 缓存
+    const validDataIcon =
+      iconAttr && iconAttr.startsWith('data:image/') && iconAttr.length <= 1800
+        ? iconAttr
+        : undefined
+
+    let fallbackHost = url
     try {
-      originFavicon = `${new URL(url).origin}/favicon.ico`
+      fallbackHost = new URL(url).hostname
     } catch {
       return
     }
 
-    const validDataIcon = iconAttr && iconAttr.startsWith('data:image/') && iconAttr.length < 40000
-      ? iconAttr
-      : undefined
-
     list.push({
       id: `bm-${crypto.randomUUID().slice(0, 8)}`,
       type: 'link',
-      title: title.trim().slice(0, 60) || new URL(url).hostname,
+      title: title.trim().slice(0, 60) || fallbackHost,
       url,
       size: '1x1',
       icon: {
         mode: 'favicon',
-        src: validDataIcon || originFavicon,
-        text: makeShortText(title || new URL(url).hostname),
-        bgColor: pickColorByTitle(title || url),
+        src: validDataIcon || proxyFavicon,
+        text: makeShortText(title || fallbackHost),
+        bgColor: findBrandByUrl(url)?.bgColor || '#ffffff',
         textColor: '#ffffff',
       },
     })

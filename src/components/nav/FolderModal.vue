@@ -95,23 +95,31 @@ function onChildPointerDown(child: LinkItem, e: PointerEvent) {
             data-drag-scope="folder"
             :data-drag-item-id="child.id"
             data-drag-item-type="link"
-            class="rounded-2xl transition-all"
+            class="relative rounded-2xl transition-all"
             @pointerdown="onChildPointerDown(child, $event)"
           >
-            <!-- 拖拽占位 -->
+            <!-- 拖拽占位（保持原组件挂载避免松手闪烁） -->
             <div
               v-if="drag.draggedItemId === child.id && drag.session?.source === 'folder'"
-              class="flex flex-col items-center justify-start"
+              class="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-start"
             >
               <div class="h-14 w-14 rounded-2xl border border-white/25 bg-white/15 backdrop-blur-md" />
             </div>
 
-            <LinkTile
-              v-else
-              :item="child"
-              :group-id="ui.openFolderRef.groupId"
-              :folder-id="folder.id"
-            />
+            <div
+              class="h-full w-full"
+              :class="
+                drag.draggedItemId === child.id && drag.session?.source === 'folder'
+                  ? 'pointer-events-none invisible'
+                  : ''
+              "
+            >
+              <LinkTile
+                :item="child"
+                :group-id="ui.openFolderRef.groupId"
+                :folder-id="folder.id"
+              />
+            </div>
           </div>
 
           <button

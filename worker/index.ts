@@ -3,6 +3,7 @@ import { attachAuthState } from './middleware/auth'
 import { authRoutes } from './routes/auth'
 import { workspaceRoutes } from './routes/workspace'
 import { metaRoutes } from './routes/meta'
+import { iconRoutes } from './routes/icon'
 import { mediaRoutes } from './routes/media'
 import { wallpaperRoutes } from './routes/wallpaper'
 import { searchRoutes } from './routes/search'
@@ -18,6 +19,7 @@ app.get('/health', (c) => c.json({ ok: true, timestamp: Date.now() }))
 app.route('/auth', authRoutes)
 app.route('/workspace', workspaceRoutes)
 app.route('/meta', metaRoutes)
+app.route('/icon', iconRoutes)
 app.route('/media', mediaRoutes)
 app.route('/wallpaper', wallpaperRoutes)
 app.route('/search', searchRoutes)

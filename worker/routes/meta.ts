@@ -1,137 +1,21 @@
 import { Hono } from 'hono'
+import { findBrandByHostname } from '@shared/brands'
+import { buildIconProxyUrl } from '@shared/icon'
 import type { SiteMetaResult } from '@shared/schema'
 import { requireAuth } from '../middleware/auth'
 import type { AppEnv } from '../types'
+import {
+  MAX_HTML_BYTES,
+  extractDescription,
+  extractFaviconCandidates,
+  extractTitle,
+  parsePublicHttpUrl,
+  readLimitedText,
+  safeFetch,
+} from '../utils/site'
+import { purgeIconEdgeCache, resolveAndCacheIcon } from './icon'
 
 const META_CACHE_TTL_SECONDS = 60 * 60 * 24 * 7 // 7 天
-const MAX_HTML_BYTES = 64 * 1024
-
-function isPrivateOrBlockedHost(hostname: string): boolean {
-  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  if (
-    lower === 'localhost' ||
-    lower.endsWith('.local') ||
-    lower.endsWith('.internal') ||
-    lower.endsWith('.localhost') ||
-    lower === '::1' ||
-    lower.startsWith('fc') ||
-    lower.startsWith('fd') ||
-    lower.startsWith('fe80')
-  ) {
-    return true
-  }
-
-  // IPv4 私有网段、环回与链路本地地址拦截（防 SSRF）
-  const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower)
-  if (ipv4Match) {
-    const [a, b] = [Number(ipv4Match[1]), Number(ipv4Match[2])]
-    if (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 100 && b >= 64 && b <= 127)
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
-function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function extractTitle(html: string): string | undefined {
-  const ogMatch = /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i.exec(html)
-  if (ogMatch?.[1]) return decodeHtmlEntities(ogMatch[1])
-
-  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)
-  if (titleMatch?.[1]) return decodeHtmlEntities(titleMatch[1])
-  return undefined
-}
-
-function extractDescription(html: string): string | undefined {
-  const descMatch =
-    /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i.exec(html) ||
-    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i.exec(html)
-  if (descMatch?.[1]) return decodeHtmlEntities(descMatch[1]).slice(0, 120)
-  return undefined
-}
-
-function extractFavicon(html: string, baseUrl: URL): string {
-  const linkRegex = /<link\b[^>]*>/gi
-  let bestHref: string | undefined
-  let bestScore = -1
-
-  for (const match of html.matchAll(linkRegex)) {
-    const tag = match[0]
-    const relMatch = /\brel=["']([^"']+)["']/i.exec(tag)
-    const hrefMatch = /\bhref=["']([^"']+)["']/i.exec(tag)
-    if (!relMatch || !hrefMatch) continue
-
-    const rel = relMatch[1].toLowerCase()
-    if (!rel.includes('icon')) continue
-
-    let score = 1
-    if (rel.includes('apple-touch-icon')) score = 4
-    else if (hrefMatch[1].toLowerCase().includes('.svg')) score = 3
-    else if (rel.includes('shortcut')) score = 2
-
-    if (score > bestScore) {
-      bestScore = score
-      bestHref = hrefMatch[1].trim()
-    }
-  }
-
-  if (bestHref) {
-    try {
-      return new URL(bestHref, baseUrl).toString()
-    } catch {
-      // 忽略非法相对链接，使用默认 favicon.ico
-    }
-  }
-
-  return `${baseUrl.origin}/favicon.ico`
-}
-
-async function readLimitedText(response: Response): Promise<string> {
-  if (!response.body) return ''
-  const reader = response.body.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-
-  while (total < MAX_HTML_BYTES) {
-    const { done, value } = await reader.read()
-    if (done || !value) break
-    const remaining = MAX_HTML_BYTES - total
-    chunks.push(value.byteLength > remaining ? value.slice(0, remaining) : value)
-    total += value.byteLength
-  }
-
-  try {
-    await reader.cancel()
-  } catch {
-    // 忽略取消流时的非致命错误
-  }
-
-  const merged = new Uint8Array(total)
-  let offset = 0
-  for (const chunk of chunks) {
-    merged.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return new TextDecoder('utf-8', { fatal: false }).decode(merged)
-}
 
 export const metaRoutes = new Hono<AppEnv>()
 
@@ -141,69 +25,87 @@ metaRoutes.get('/fetch', requireAuth, async (c) => {
     return c.json({ error: '缺少 url 参数' }, 400)
   }
 
-  const normalizedInput = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`
-  let targetUrl: URL
-  try {
-    targetUrl = new URL(normalizedInput)
-  } catch {
-    return c.json({ error: '网址格式不正确' }, 400)
+  const targetUrl = parsePublicHttpUrl(rawUrl)
+  if (!targetUrl) {
+    return c.json({ error: '网址格式不正确或不允许访问内网地址' }, 400)
   }
 
-  if (targetUrl.protocol !== 'http:' && targetUrl.protocol !== 'https:') {
-    return c.json({ error: '仅支持 http/https 协议' }, 400)
-  }
-  if (isPrivateOrBlockedHost(targetUrl.hostname)) {
-    return c.json({ error: '不允许抓取内网或本机地址' }, 400)
-  }
+  const wantRefresh = c.req.query('refresh') === '1'
+  const cacheKey = `meta:v3:${targetUrl.origin}${targetUrl.pathname}`
 
-  const cacheKey = `meta:${targetUrl.origin}${targetUrl.pathname}`
-  const cached = await c.env.CACHE.get<SiteMetaResult>(cacheKey, 'json')
-  if (cached) {
-    return c.json(cached)
+  if (!wantRefresh) {
+    const cached = await c.env.CACHE.get<SiteMetaResult>(cacheKey, 'json')
+    if (cached) {
+      return c.json(cached)
+    }
   }
 
-  const fallback: SiteMetaResult = {
-    url: targetUrl.toString(),
-    title: targetUrl.hostname.replace(/^www\./, ''),
-    favicon: `${targetUrl.origin}/favicon.ico`,
-  }
+  const brand = findBrandByHostname(targetUrl.hostname)
+  const isRootPath = targetUrl.pathname === '/' || targetUrl.pathname === ''
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 4000)
+  const fallbackTitle = brand?.name || targetUrl.hostname.replace(/^www\./, '')
+  let title = fallbackTitle
+  let description: string | undefined = brand?.description
+  let htmlCandidates: string[] = []
+  let resolvedSiteUrl = targetUrl
 
-  try {
-    const res = await fetch(targetUrl.toString(), {
-      method: 'GET',
-      redirect: 'follow',
-      signal: controller.signal,
+  // 命中品牌库首页时直接复用规范品牌信息，无需等待目标网页 HTML（对标 iTab /website/info）
+  if (!brand || !isRootPath) {
+    const fetched = await safeFetch(targetUrl.toString(), {
+      timeoutMs: 4000,
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; MyTabMetaFetcher/1.0)',
         Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
       },
     })
 
-    const contentType = res.headers.get('content-type') || ''
-    if (!res.ok || !contentType.includes('text/html')) {
-      return c.json(fallback)
+    if (fetched) {
+      const { response, finalUrl } = fetched
+      resolvedSiteUrl = finalUrl
+      const contentType = response.headers.get('content-type') || ''
+      if (response.ok && contentType.includes('text/html')) {
+        const html = await readLimitedText(response, MAX_HTML_BYTES)
+        title = extractTitle(html) || fallbackTitle
+        description = extractDescription(html) || description
+        htmlCandidates = extractFaviconCandidates(html, finalUrl)
+      } else {
+        await response.body?.cancel().catch(() => undefined)
+      }
     }
-
-    const html = await readLimitedText(res)
-    const finalUrl = new URL(res.url || targetUrl.toString())
-    const result: SiteMetaResult = {
-      url: targetUrl.toString(),
-      title: extractTitle(html) || fallback.title,
-      description: extractDescription(html),
-      favicon: extractFavicon(html, finalUrl),
-    }
-
-    await c.env.CACHE.put(cacheKey, JSON.stringify(result), {
-      expirationTtl: META_CACHE_TTL_SECONDS,
-    })
-
-    return c.json(result)
-  } catch {
-    return c.json(fallback)
-  } finally {
-    clearTimeout(timer)
   }
+
+  // 同步预热品牌矢量图标或目标站高清图标到 R2
+  const iconResult = await resolveAndCacheIcon(c.env, targetUrl, {
+    htmlCandidates: htmlCandidates.length > 0 ? htmlCandidates : undefined,
+    refresh: wantRefresh,
+  })
+
+  if (wantRefresh) {
+    await purgeIconEdgeCache(c.req.url, iconResult.cacheHash)
+  }
+
+  const proxyFavicon = iconResult.asset
+    ? buildIconProxyUrl(targetUrl.origin, wantRefresh ? { version: Date.now() } : undefined)
+    : undefined
+
+  // 仅当实际命中了品牌矢量图（或命中 R2 中该品牌已缓存图标）时返回品牌推荐底色，其余默认白底
+  const recommendedBgColor =
+    iconResult.asset && brand && (iconResult.fromCache === 'brand' || iconResult.fromCache === 'r2')
+      ? brand.bgColor
+      : iconResult.asset
+        ? '#ffffff'
+        : undefined
+
+  const result: SiteMetaResult = {
+    url: resolvedSiteUrl.toString(),
+    title,
+    description,
+    favicon: proxyFavicon,
+    bgColor: recommendedBgColor,
+  }
+
+  await c.env.CACHE.put(cacheKey, JSON.stringify(result), {
+    expirationTtl: META_CACHE_TTL_SECONDS,
+  })
+
+  return c.json(result)
 })

@@ -111,10 +111,10 @@ function onDeleteInEditMode(itemId: string) {
           @pointerdown="onTilePointerDown(item, $event)"
           @click.stop
         >
-          <!-- 拖拽原槽位半透明磨砂占位框（仿 go.itab.link） -->
+          <!-- 拖拽原槽位半透明磨砂占位框（保持原组件挂载，避免松手重建图标） -->
           <div
             v-if="drag.draggedItemId === item.id && drag.session?.source === 'desktop'"
-            class="flex h-full w-full flex-col items-center justify-start"
+            class="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-start"
           >
             <div
               class="border border-white/25 bg-white/15 backdrop-blur-md transition-all"
@@ -122,8 +122,15 @@ function onDeleteInEditMode(itemId: string) {
             />
           </div>
 
-          <!-- 正常渲染 -->
-          <template v-else>
+          <!-- 正常渲染（被拖拽时仅隐藏视觉，保持 DOM 与 <img> 实例复用） -->
+          <div
+            class="h-full w-full"
+            :class="
+              drag.draggedItemId === item.id && drag.session?.source === 'desktop'
+                ? 'pointer-events-none invisible'
+                : ''
+            "
+          >
             <LinkTile v-if="item.type === 'link'" :item="item" :group-id="activeGroup.id" />
             <FolderTile v-else-if="item.type === 'folder'" :item="item" :group-id="activeGroup.id" />
 
@@ -147,7 +154,7 @@ function onDeleteInEditMode(itemId: string) {
             >
               <X class="h-3.5 w-3.5" />
             </button>
-          </template>
+          </div>
         </div>
 
         <!-- 已解锁编辑状态：末尾添加网址入口 -->
