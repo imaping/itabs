@@ -3,6 +3,10 @@ dist
 dist-extension
 .wrangler
 .dev.vars
+.env
+.env.*
+!.env.example
+!.env.edge.example
 *.local
 .DS_Store
 Thumbs.db

@@ -1,0 +1,74 @@
+name: Publish Edge Add-on
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: '构建前提升版本号（package.json 是唯一版本源）'
+        type: choice
+        options: [patch, minor, major, none]
+        default: patch
+      notes:
+        description: '审核备注（可留空）'
+        required: false
+        type: string
+      dry_run:
+        description: '只构建 + 校验 + 打包，不发布'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-edge
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Publish to Edge Add-ons
+        env:
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CERT_NOTES: ${{ inputs.notes }}
+          INPUT_BUMP: ${{ inputs.bump }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ "${INPUT_BUMP}" != "none" ]; then
+            args+=("--bump" "${INPUT_BUMP}")
+          fi
+          if [ "${INPUT_DRY_RUN}" = "true" ]; then
+            args+=("--dry-run")
+          else
+            args+=("--yes")
+          fi
+          node scripts/publish-edge.mjs "${args[@]}"
+
+      - name: Upload package artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: edge-package
+          path: dist-extension/itabs-edge-v*.zip
+          if-no-files-found: ignore
+          retention-days: 14

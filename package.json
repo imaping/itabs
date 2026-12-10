@@ -10,6 +10,8 @@
     "build:ext": "vite build --config vite.config.extension.ts --mode chrome",
     "build:ext:firefox": "vite build --config vite.config.extension.ts --mode firefox",
     "dev:ext": "vite build --config vite.config.extension.ts --mode chrome --watch",
+    "publish:edge": "node scripts/publish-edge.mjs",
+    "publish:edge:dry": "node scripts/publish-edge.mjs --dry-run",
     "preview": "vite preview",
     "deploy": "vite build && wrangler deploy",
     "typecheck": "vue-tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.worker.json",

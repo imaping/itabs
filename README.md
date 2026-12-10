@@ -75,3 +75,16 @@ pnpm dev:ext
 
 - **Chrome / Edge**：打开 `chrome://extensions`（或 `edge://extensions`）→ 开启右上角「开发者模式」→ 点击「加载已解压的扩展程序」→ 选择 `dist-extension/chrome` 目录即可生效。
 - **Firefox**：打开 `about:debugging#/runtime/this-firefox` → 点击「临时载入附加组件」→ 选择 `dist-extension/firefox/manifest.json`。
+
+### 自动发布到 Edge 加载项商店
+
+已接入 Edge Add-ons Update REST API（v1.1，API Key 认证），无需再手动打包上传：
+
+```bash
+cp .env.edge.example .env.edge   # 填入 EDGE_CLIENT_ID / EDGE_API_KEY / EDGE_PRODUCT_ID
+pnpm publish:edge:dry            # 只构建 + 校验 + 打包，不发请求
+pnpm publish:edge                # 构建 → 校验 → 上传 → 等校验 → 确认 → 提交审核
+pnpm publish:edge --bump patch --yes   # CI：提版本后直接提交
+```
+
+脚本会校验 manifest 与 `_locales` 的一致性、版本号是否与 `package.json` 同步、引用文件是否存在，并把 zip 输出为 `dist-extension/itabs-edge-v<version>.zip`。凭据获取、错误码与 CI 配置详见 [`docs/edge-publishing.md`](docs/edge-publishing.md)。
