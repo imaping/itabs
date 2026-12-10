@@ -469,11 +469,11 @@ function saveCustom(continueAdding = false) {
   <Transition name="modal-fade">
     <div
       v-if="ui.showAddModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/22 p-4 backdrop-blur-md"
       @click.self="ui.showAddModal = false"
       @paste="onModalPaste"
     >
-      <div class="glass-panel flex max-h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl shadow-2xl">
+      <div class="glass-modal-frosted flex max-h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl shadow-[0_24px_64px_rgba(0,0,0,0.28)]">
         <!-- 头部 -->
         <div class="ui-border flex items-center justify-between border-b px-6 py-4">
           <div class="flex items-center gap-3">

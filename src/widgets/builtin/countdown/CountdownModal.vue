@@ -239,7 +239,7 @@ const formPreview = computed(() => {
 </script>
 
 <template>
-  <div class="glass-panel flex max-h-[88vh] w-full flex-col overflow-hidden">
+  <div class="glass-panel flex max-h-[88vh] w-full flex-col overflow-hidden rounded-[inherit]">
     <!-- 顶栏 -->
     <header class="ui-border flex items-center justify-between border-b px-5 py-3.5">
       <div class="flex items-center gap-2.5">

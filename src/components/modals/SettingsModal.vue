@@ -10,9 +10,11 @@ import {
   HardDrive,
   Image as ImageIcon,
   LayoutGrid,
+  LayoutPanelTop,
   Link2,
   Loader2,
   Palette,
+  PanelLeft,
   Plus,
   RotateCcw,
   Save,
@@ -89,6 +91,8 @@ watch(
 
 const tabs = [
   { id: 'appearance', label: '外观', icon: Palette },
+  { id: 'layout', label: '布局', icon: LayoutPanelTop },
+  { id: 'sidebar', label: '侧边栏', icon: PanelLeft },
   { id: 'icon', label: '图标', icon: LayoutGrid },
   { id: 'clock', label: '时钟', icon: Clock },
   { id: 'search', label: '搜索', icon: Search },
@@ -257,7 +261,7 @@ function formatTime(ts: number): string {
 
         <!-- 抽屉主体：左侧紧凑导航 + 右侧设置区 -->
         <div class="flex min-h-0 flex-1">
-          <nav class="ui-border flex w-[76px] shrink-0 flex-col gap-1 border-r p-2">
+          <nav class="ui-border flex w-[76px] shrink-0 flex-col gap-1 overflow-y-auto border-r p-2">
             <button
               v-for="tab in tabs"
               :key="tab.id"
@@ -368,26 +372,140 @@ function formatTime(ts: number): string {
                   />
                 </label>
               </section>
+            </template>
 
+            <!-- 布局与打开方式 -->
+            <template v-else-if="ui.settingsTab === 'layout'">
               <section class="ui-surface space-y-3 rounded-2xl p-4">
-                <div class="flex items-center justify-between">
-                  <span class="ui-text-secondary">桌面模式</span>
+                <div class="ui-text font-medium">桌面模式</div>
+                <div class="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    class="ui-btn-secondary rounded-xl px-3 py-1.5 font-medium"
-                    @click="workspace.toggleLayoutMode()"
+                    class="rounded-xl py-2 font-medium transition"
+                    :class="workspace.settings.layoutMode === 'grid' ? 'ui-btn-accent' : 'ui-btn-secondary'"
+                    @click="workspace.updateSettings((s) => { s.layoutMode = 'grid' })"
                   >
-                    {{ workspace.settings.layoutMode === 'grid' ? '网址导航模式' : '极简模式' }}
+                    网址导航模式
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-xl py-2 font-medium transition"
+                    :class="workspace.settings.layoutMode === 'minimal' ? 'ui-btn-accent' : 'ui-btn-secondary'"
+                    @click="workspace.updateSettings((s) => { s.layoutMode = 'minimal' })"
+                  >
+                    极简模式
                   </button>
                 </div>
 
-                <label class="flex items-center justify-between">
+                <label class="flex items-center justify-between pt-1">
                   <span class="ui-text-secondary">底部显示每日一言</span>
                   <input
                     type="checkbox"
                     class="h-4 w-4"
                     :checked="workspace.settings.showFooterQuote"
                     @change="workspace.updateSettings((s) => { s.showFooterQuote = ($event.target as HTMLInputElement).checked })"
+                  />
+                </label>
+              </section>
+
+              <section class="ui-surface space-y-3 rounded-2xl p-4">
+                <div class="ui-text font-medium">打开方式</div>
+                <label class="flex items-center justify-between">
+                  <span class="ui-text-secondary">图标在新标签页打开</span>
+                  <input
+                    type="checkbox"
+                    class="h-4 w-4"
+                    :checked="workspace.settings.icon.openInNewTab"
+                    @change="workspace.updateSettings((s) => { s.icon.openInNewTab = ($event.target as HTMLInputElement).checked })"
+                  />
+                </label>
+
+                <label class="flex items-center justify-between">
+                  <span class="ui-text-secondary">搜索结果在新标签页打开</span>
+                  <input
+                    type="checkbox"
+                    class="h-4 w-4"
+                    :checked="workspace.settings.search.openInNewTab"
+                    @change="workspace.updateSettings((s) => { s.search.openInNewTab = ($event.target as HTMLInputElement).checked })"
+                  />
+                </label>
+              </section>
+            </template>
+
+            <!-- 侧边栏 -->
+            <template v-else-if="ui.settingsTab === 'sidebar'">
+              <section class="ui-surface space-y-4 rounded-2xl p-4">
+                <div class="flex items-center justify-between">
+                  <span class="ui-text font-medium">停靠位置</span>
+                  <div class="flex gap-1.5">
+                    <button
+                      type="button"
+                      class="rounded-xl px-3 py-1.5 font-medium"
+                      :class="workspace.settings.sidebar.position === 'left' ? 'ui-btn-accent' : 'ui-btn-secondary'"
+                      @click="workspace.updateSettings((s) => { s.sidebar.position = 'left' })"
+                    >
+                      左侧
+                    </button>
+                    <button
+                      type="button"
+                      class="rounded-xl px-3 py-1.5 font-medium"
+                      :class="workspace.settings.sidebar.position === 'right' ? 'ui-btn-accent' : 'ui-btn-secondary'"
+                      @click="workspace.updateSettings((s) => { s.sidebar.position = 'right' })"
+                    >
+                      右侧
+                    </button>
+                  </div>
+                </div>
+
+                <label class="block space-y-1.5">
+                  <div class="ui-text-secondary flex justify-between">
+                    <span>侧边栏宽度</span>
+                    <span>{{ workspace.settings.sidebar.width }} px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="52"
+                    max="112"
+                    :value="workspace.settings.sidebar.width"
+                    class="w-full"
+                    @input="workspace.updateSettings((s) => { s.sidebar.width = Number(($event.target as HTMLInputElement).value) })"
+                  />
+                </label>
+
+                <label class="block space-y-1.5">
+                  <div class="ui-text-secondary flex justify-between">
+                    <span>侧边栏不透明度</span>
+                    <span>{{ Math.round(workspace.settings.sidebar.opacity * 100) }} %</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="10"
+                    max="100"
+                    :value="Math.round(workspace.settings.sidebar.opacity * 100)"
+                    class="w-full"
+                    @input="workspace.updateSettings((s) => { s.sidebar.opacity = Number(($event.target as HTMLInputElement).value) / 100 })"
+                  />
+                </label>
+              </section>
+
+              <section class="ui-surface space-y-3 rounded-2xl p-4">
+                <label class="flex items-center justify-between">
+                  <span class="ui-text-secondary">自动隐藏侧边栏</span>
+                  <input
+                    type="checkbox"
+                    class="h-4 w-4"
+                    :checked="workspace.settings.sidebar.autoHide"
+                    @change="workspace.updateSettings((s) => { s.sidebar.autoHide = ($event.target as HTMLInputElement).checked })"
+                  />
+                </label>
+
+                <label class="flex items-center justify-between">
+                  <span class="ui-text-secondary">鼠标滚轮切换分组</span>
+                  <input
+                    type="checkbox"
+                    class="h-4 w-4"
+                    :checked="workspace.settings.sidebar.wheelSwitch"
+                    @change="workspace.updateSettings((s) => { s.sidebar.wheelSwitch = ($event.target as HTMLInputElement).checked })"
                   />
                 </label>
               </section>
@@ -523,9 +641,24 @@ function formatTime(ts: number): string {
                     @input="workspace.updateSettings((s) => { s.icon.maxWidth = Number(($event.target as HTMLInputElement).value) })"
                   />
                 </label>
+
+                <label class="block space-y-1.5">
+                  <div class="ui-text-secondary flex justify-between">
+                    <span>图标不透明度</span>
+                    <span>{{ Math.round(workspace.settings.icon.opacity * 100) }} %</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="40"
+                    max="100"
+                    :value="Math.round(workspace.settings.icon.opacity * 100)"
+                    class="w-full"
+                    @input="workspace.updateSettings((s) => { s.icon.opacity = Number(($event.target as HTMLInputElement).value) / 100 })"
+                  />
+                </label>
               </section>
 
-              <section class="ui-surface space-y-3 rounded-2xl p-4">
+              <section class="ui-surface space-y-3.5 rounded-2xl p-4">
                 <label class="flex items-center justify-between">
                   <span class="ui-text-secondary">显示图标名称</span>
                   <input
@@ -536,13 +669,18 @@ function formatTime(ts: number): string {
                   />
                 </label>
 
-                <label class="flex items-center justify-between">
-                  <span class="ui-text-secondary">默认在新标签页打开网址</span>
+                <label v-if="workspace.settings.icon.showLabel" class="block space-y-1.5">
+                  <div class="ui-text-secondary flex justify-between">
+                    <span>图标名称字号</span>
+                    <span>{{ workspace.settings.icon.labelSize }} px</span>
+                  </div>
                   <input
-                    type="checkbox"
-                    class="h-4 w-4"
-                    :checked="workspace.settings.icon.openInNewTab"
-                    @change="workspace.updateSettings((s) => { s.icon.openInNewTab = ($event.target as HTMLInputElement).checked })"
+                    type="range"
+                    min="11"
+                    max="16"
+                    :value="workspace.settings.icon.labelSize"
+                    class="w-full"
+                    @input="workspace.updateSettings((s) => { s.icon.labelSize = Number(($event.target as HTMLInputElement).value) })"
                   />
                 </label>
 
@@ -565,10 +703,10 @@ function formatTime(ts: number): string {
               </section>
             </template>
 
-            <!-- 时钟与侧栏 -->
+            <!-- 时间与日期 -->
             <template v-else-if="ui.settingsTab === 'clock'">
               <section class="ui-surface space-y-3.5 rounded-2xl p-4">
-                <div class="ui-text font-medium">时钟显示</div>
+                <div class="ui-text font-medium">时间与日期显示</div>
                 <div class="grid grid-cols-2 gap-2.5">
                   <label class="ui-btn-secondary flex items-center justify-between rounded-xl px-3 py-2">
                     <span>显示时钟</span>
@@ -598,6 +736,24 @@ function formatTime(ts: number): string {
                     />
                   </label>
                   <label class="ui-btn-secondary flex items-center justify-between rounded-xl px-3 py-2">
+                    <span>显示日期</span>
+                    <input
+                      type="checkbox"
+                      class="h-4 w-4"
+                      :checked="workspace.settings.clock.showDate"
+                      @change="workspace.updateSettings((s) => { s.clock.showDate = ($event.target as HTMLInputElement).checked })"
+                    />
+                  </label>
+                  <label class="ui-btn-secondary flex items-center justify-between rounded-xl px-3 py-2">
+                    <span>显示星期</span>
+                    <input
+                      type="checkbox"
+                      class="h-4 w-4"
+                      :checked="workspace.settings.clock.showWeekday"
+                      @change="workspace.updateSettings((s) => { s.clock.showWeekday = ($event.target as HTMLInputElement).checked })"
+                    />
+                  </label>
+                  <label class="ui-btn-secondary flex items-center justify-between rounded-xl px-3 py-2">
                     <span>显示农历</span>
                     <input
                       type="checkbox"
@@ -607,6 +763,16 @@ function formatTime(ts: number): string {
                     />
                   </label>
                 </div>
+
+                <label class="flex items-center justify-between pt-0.5">
+                  <span class="ui-text-secondary">时钟字体加粗</span>
+                  <input
+                    type="checkbox"
+                    class="h-4 w-4"
+                    :checked="workspace.settings.clock.bold"
+                    @change="workspace.updateSettings((s) => { s.clock.bold = ($event.target as HTMLInputElement).checked })"
+                  />
+                </label>
 
                 <label class="block space-y-1.5">
                   <div class="ui-text-secondary flex justify-between">
@@ -636,51 +802,6 @@ function formatTime(ts: number): string {
                   </button>
                 </div>
               </section>
-
-              <section class="ui-surface space-y-3.5 rounded-2xl p-4">
-                <div class="ui-text font-medium">侧边分组栏</div>
-                <div class="flex items-center justify-between">
-                  <span class="ui-text-secondary">停靠位置</span>
-                  <div class="flex gap-1.5">
-                    <button
-                      type="button"
-                      class="rounded-xl px-3 py-1.5 font-medium"
-                      :class="workspace.settings.sidebar.position === 'left' ? 'ui-btn-accent' : 'ui-btn-secondary'"
-                      @click="workspace.updateSettings((s) => { s.sidebar.position = 'left' })"
-                    >
-                      左侧
-                    </button>
-                    <button
-                      type="button"
-                      class="rounded-xl px-3 py-1.5 font-medium"
-                      :class="workspace.settings.sidebar.position === 'right' ? 'ui-btn-accent' : 'ui-btn-secondary'"
-                      @click="workspace.updateSettings((s) => { s.sidebar.position = 'right' })"
-                    >
-                      右侧
-                    </button>
-                  </div>
-                </div>
-
-                <label class="flex items-center justify-between">
-                  <span class="ui-text-secondary">自动隐藏侧边栏</span>
-                  <input
-                    type="checkbox"
-                    class="h-4 w-4"
-                    :checked="workspace.settings.sidebar.autoHide"
-                    @change="workspace.updateSettings((s) => { s.sidebar.autoHide = ($event.target as HTMLInputElement).checked })"
-                  />
-                </label>
-
-                <label class="flex items-center justify-between">
-                  <span class="ui-text-secondary">鼠标滚轮切换分组</span>
-                  <input
-                    type="checkbox"
-                    class="h-4 w-4"
-                    :checked="workspace.settings.sidebar.wheelSwitch"
-                    @change="workspace.updateSettings((s) => { s.sidebar.wheelSwitch = ($event.target as HTMLInputElement).checked })"
-                  />
-                </label>
-              </section>
             </template>
 
             <!-- 搜索引擎 -->
@@ -703,6 +824,16 @@ function formatTime(ts: number): string {
                     class="h-4 w-4"
                     :checked="workspace.settings.search.showSuggest"
                     @change="workspace.updateSettings((s) => { s.search.showSuggest = ($event.target as HTMLInputElement).checked })"
+                  />
+                </label>
+
+                <label class="flex items-center justify-between">
+                  <span class="ui-text-secondary">显示最近搜索历史</span>
+                  <input
+                    type="checkbox"
+                    class="h-4 w-4"
+                    :checked="workspace.settings.search.showHistory"
+                    @change="workspace.updateSettings((s) => { s.search.showHistory = ($event.target as HTMLInputElement).checked })"
                   />
                 </label>
 

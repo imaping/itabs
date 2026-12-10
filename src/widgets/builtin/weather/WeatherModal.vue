@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="relative flex max-h-[88vh] w-full flex-col overflow-hidden border border-white/20 text-white"
+    class="relative flex max-h-[88vh] w-full flex-col overflow-hidden rounded-[inherit] text-white"
     :style="{ background: codeInfo.gradient }"
   >
     <!-- 暗色玻璃覆盖层保证对比度与沉浸感 -->

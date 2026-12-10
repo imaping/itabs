@@ -203,7 +203,7 @@ onUnmounted(() => {
         @click="showEngineMenu = !showEngineMenu"
       >
         <SearchEngineIcon :engine="currentEngine" :size="20" />
-        <ChevronDown class="absolute right-1 bottom-2 h-2.5 w-2.5 opacity-35" />
+        <ChevronDown class="absolute top-1/2 right-1 h-3 w-3 -translate-y-1/2 opacity-35" />
       </button>
 
       <!-- 输入框 -->
