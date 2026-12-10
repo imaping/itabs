@@ -165,7 +165,7 @@ function onContextMenu(e: MouseEvent) {
 
 <template>
   <div
-    class="group relative flex h-full w-full cursor-pointer items-center justify-center text-left transition select-none"
+    class="group relative flex h-full w-full cursor-pointer items-center justify-center text-left transition outline-none select-none"
     :style="{ opacity: iconCfg.opacity }"
     role="button"
     tabindex="0"

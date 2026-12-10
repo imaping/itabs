@@ -60,7 +60,6 @@ const fontFamilyCss = computed(() => {
     <button
       type="button"
       class="cursor-pointer rounded-2xl px-4 py-1 tracking-tight transition hover:scale-[1.02] active:scale-[0.98]"
-      title="点击切换极简 / 导航模式"
       aria-label="点击切换极简或网址导航模式"
       :style="{
         fontSize: `${clockCfg.fontSize}px`,

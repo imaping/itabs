@@ -62,6 +62,11 @@ input[type="checkbox"] {
   accent-color: var(--accent-color);
 }
 
+button:focus,
+[role="button"]:focus {
+  outline: none;
+}
+
 /* 自定义极细滚动条 */
 ::-webkit-scrollbar {
   width: 6px;
