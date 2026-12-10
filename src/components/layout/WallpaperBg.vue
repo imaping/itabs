@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { DEFAULT_WALLPAPER_GRADIENT } from '@shared/schema'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { api } from '@/utils/api'
+import { resolveLocalWallpaperObjectUrl } from '@/utils/localMedia'
 
 const workspace = useWorkspaceStore()
 const dailyBingUrl = ref<string>('')
+const localObjectUrl = ref<string>('')
 
 const wallpaper = computed(() => workspace.settings.wallpaper)
 
@@ -24,14 +27,33 @@ async function ensureDailyBing() {
   }
 }
 
+async function ensureLocalWallpaper() {
+  if (wallpaper.value.mode !== 'local') {
+    localObjectUrl.value = ''
+    return
+  }
+  if (!wallpaper.value.value) {
+    localObjectUrl.value = ''
+    return
+  }
+  try {
+    const url = await resolveLocalWallpaperObjectUrl(wallpaper.value.value)
+    localObjectUrl.value = url || ''
+  } catch {
+    localObjectUrl.value = ''
+  }
+}
+
 onMounted(() => {
   void ensureDailyBing()
+  void ensureLocalWallpaper()
 })
 
 watch(
   () => [wallpaper.value.mode, wallpaper.value.bingAutoUpdate, wallpaper.value.value],
   () => {
     void ensureDailyBing()
+    void ensureLocalWallpaper()
   },
 )
 
@@ -39,7 +61,10 @@ const imageUrl = computed(() => {
   if (wallpaper.value.mode === 'bing') {
     return dailyBingUrl.value || wallpaper.value.value
   }
-  if (wallpaper.value.mode === 'url' || wallpaper.value.mode === 'r2') {
+  if (wallpaper.value.mode === 'local') {
+    return localObjectUrl.value
+  }
+  if (wallpaper.value.mode === 'url') {
     return wallpaper.value.value
   }
   return ''
@@ -60,7 +85,7 @@ const backgroundStyle = computed(() => {
   return {
     backgroundImage: imageUrl.value
       ? `url("${imageUrl.value}")`
-      : 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%)',
+      : DEFAULT_WALLPAPER_GRADIENT,
     backgroundSize: 'cover',
     backgroundPosition: 'center',
     filter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,

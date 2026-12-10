@@ -1,31 +1,37 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Check, Download, Loader2, Sliders, Trash2, Upload } from 'lucide-vue-next'
+import { Check, Download, HardDrive, Loader2, Sliders, Trash2, Upload } from 'lucide-vue-next'
 import { PRESET_GRADIENTS } from '@shared/presets'
-import type { BingWallpaperItem, MediaAssetSummary } from '@shared/schema'
-import { useAuthStore } from '@/stores/useAuthStore'
+import { DEFAULT_WALLPAPER_GRADIENT, type BingWallpaperItem } from '@shared/schema'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { api } from '@/utils/api'
+import {
+  deleteLocalWallpaper,
+  downloadLocalWallpaper,
+  listLocalWallpapers,
+  MAX_LOCAL_WALLPAPERS,
+  saveLocalWallpaper,
+  type LocalWallpaperEntry,
+} from '@/utils/localMedia'
 
-const auth = useAuthStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
 
-const activeTab = ref<'bing' | 'gradient' | 'r2' | 'url'>('bing')
+const activeTab = ref<'bing' | 'gradient' | 'local' | 'url'>('bing')
 const bingItems = ref<BingWallpaperItem[]>([])
 const loadingBing = ref(false)
-const r2Assets = ref<MediaAssetSummary[]>([])
-const loadingR2 = ref(false)
+const localAssets = ref<LocalWallpaperEntry[]>([])
+const loadingLocal = ref(false)
 const uploading = ref(false)
 const customUrl = ref('')
 const solidColor = ref('#0f172a')
 
-const downloadableWallpaperUrl = computed(() => {
+const canDownloadCurrent = computed(() => {
   const wp = workspace.settings.wallpaper
-  if (wp.mode === 'bing') return wp.value || bingItems.value[0]?.url || ''
-  if (wp.mode === 'url' || wp.mode === 'r2') return wp.value
-  return ''
+  if (wp.mode === 'bing') return Boolean(wp.value || bingItems.value[0]?.url)
+  if (wp.mode === 'url' || wp.mode === 'local') return Boolean(wp.value)
+  return false
 })
 
 async function loadBing() {
@@ -40,16 +46,14 @@ async function loadBing() {
   }
 }
 
-async function loadR2Wallpapers() {
-  if (!auth.canEdit) return
-  loadingR2.value = true
+async function loadLocalWallpapers() {
+  loadingLocal.value = true
   try {
-    const res = await api.listMedia('wallpaper')
-    r2Assets.value = res.assets
+    localAssets.value = await listLocalWallpapers()
   } catch {
-    r2Assets.value = []
+    localAssets.value = []
   } finally {
-    loadingR2.value = false
+    loadingLocal.value = false
   }
 }
 
@@ -61,12 +65,12 @@ watch(
       customUrl.value = workspace.settings.wallpaper.value
     }
     void loadBing()
-    if (auth.canEdit) void loadR2Wallpapers()
+    void loadLocalWallpapers()
   },
 )
 
 function applyWallpaper(
-  mode: 'bing' | 'gradient' | 'solid' | 'url' | 'r2',
+  mode: 'bing' | 'gradient' | 'solid' | 'url' | 'local',
   value: string,
   bingAutoUpdate = false,
 ) {
@@ -74,7 +78,7 @@ function applyWallpaper(
     s.wallpaper.mode = mode
     s.wallpaper.value = value
     s.wallpaper.bingAutoUpdate = bingAutoUpdate
-  }, true)
+  })
   ui.notify('已应用新壁纸', 'success', 1400)
 }
 
@@ -83,31 +87,47 @@ async function onUploadWallpaper(e: Event) {
   if (!file) return
   uploading.value = true
   try {
-    const { asset } = await api.uploadMedia(file, 'wallpaper')
-    r2Assets.value = [asset, ...r2Assets.value]
-    applyWallpaper('r2', asset.url)
-    ui.notify('壁纸已上传至 Cloudflare R2', 'success')
+    const entry = await saveLocalWallpaper(file)
+    localAssets.value = [entry, ...localAssets.value]
+    applyWallpaper('local', entry.refUrl)
+    ui.notify('已保存到本机壁纸库', 'success')
   } catch (err) {
-    ui.notify(err instanceof Error ? err.message : '壁纸上传失败', 'error')
+    ui.notify(err instanceof Error ? err.message : '壁纸保存失败', 'error')
   } finally {
     uploading.value = false
     ;(e.target as HTMLInputElement).value = ''
   }
 }
 
-async function deleteR2Wallpaper(id: string) {
+async function removeLocalWallpaper(entry: LocalWallpaperEntry) {
   try {
-    await api.deleteMedia(id)
-    r2Assets.value = r2Assets.value.filter((a) => a.id !== id)
-    ui.notify('已从 R2 删除壁纸', 'success')
+    await deleteLocalWallpaper(entry.id)
+    localAssets.value = localAssets.value.filter((a) => a.id !== entry.id)
+    if (
+      workspace.settings.wallpaper.mode === 'local' &&
+      workspace.settings.wallpaper.value === entry.refUrl
+    ) {
+      workspace.updateSettings((s) => {
+        s.wallpaper.mode = 'gradient'
+        s.wallpaper.value = DEFAULT_WALLPAPER_GRADIENT
+      })
+    }
+    ui.notify('已删除本地壁纸', 'success')
   } catch (err) {
     ui.notify(err instanceof Error ? err.message : '删除失败', 'error')
   }
 }
 
-function downloadCurrentWallpaper() {
-  if (!downloadableWallpaperUrl.value) return
-  window.open(downloadableWallpaperUrl.value, '_blank', 'noopener,noreferrer')
+async function downloadCurrentWallpaper() {
+  const wp = workspace.settings.wallpaper
+  if (wp.mode === 'local') {
+    const ok = await downloadLocalWallpaper(wp.value)
+    if (!ok) ui.notify('当前本地壁纸不存在，无法下载', 'error')
+    return
+  }
+  const url = wp.mode === 'bing' ? wp.value || bingItems.value[0]?.url || '' : wp.value
+  if (!url) return
+  window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 function openLiveAdjust() {
@@ -119,14 +139,19 @@ function onBlurChange(e: Event) {
   const val = Number((e.target as HTMLInputElement).value)
   workspace.updateSettings((s) => {
     s.wallpaper.blur = val
-  }, true)
+  })
 }
 
 function onMaskChange(e: Event) {
   const val = Number((e.target as HTMLInputElement).value)
   workspace.updateSettings((s) => {
     s.wallpaper.maskOpacity = val
-  }, true)
+  })
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
 </script>
 
@@ -146,7 +171,7 @@ function onMaskChange(e: Event) {
                 v-for="tab in [
                   { id: 'bing', label: '必应每日' },
                   { id: 'gradient', label: '渐变与纯色' },
-                  { id: 'r2', label: 'R2 云壁纸' },
+                  { id: 'local', label: '本地壁纸' },
                   { id: 'url', label: '在线链接' },
                 ] as const"
                 :key="tab.id"
@@ -162,10 +187,10 @@ function onMaskChange(e: Event) {
 
           <div class="flex items-center gap-2">
             <button
-              v-if="downloadableWallpaperUrl"
+              v-if="canDownloadCurrent"
               type="button"
               class="ui-btn-secondary flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs"
-              title="在新标签页打开原图下载"
+              title="下载当前壁纸原图"
               @click="downloadCurrentWallpaper"
             >
               <Download class="h-3.5 w-3.5" />
@@ -180,7 +205,7 @@ function onMaskChange(e: Event) {
             <div class="ui-surface flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs">
               <div>
                 <div class="ui-text font-medium">每日自动跟随必应官方高清壁纸</div>
-                <div class="ui-text-muted mt-0.5">由 Cloudflare Cron 每日缓存到 KV，秒速加载</div>
+                <div class="ui-text-muted mt-0.5">由边缘节点无状态缓存加速，打开即享高清壁纸</div>
               </div>
               <button
                 type="button"
@@ -244,59 +269,95 @@ function onMaskChange(e: Event) {
             </div>
           </div>
 
-          <!-- R2 云壁纸 -->
-          <div v-else-if="activeTab === 'r2'" class="space-y-4">
-            <div v-if="!auth.canEdit" class="ui-surface ui-text-secondary rounded-2xl p-6 text-center text-xs">
-              解锁编辑权限后，可将高清本地图片上传至你的 Cloudflare R2 存储桶作为永久个人壁纸。
-            </div>
-
-            <template v-else>
-              <label
-                class="ui-surface ui-text-secondary flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-dashed py-5 text-xs font-medium transition hover:opacity-90"
-              >
-                <Loader2 v-if="uploading" class="h-4 w-4 animate-spin" />
-                <Upload v-else class="h-4 w-4" />
-                点击上传自定义壁纸到 R2（支持 JPG/PNG/WebP，最大 8MB）
-                <input type="file" accept="image/*" class="hidden" @change="onUploadWallpaper" />
-              </label>
-
-              <div v-if="loadingR2" class="flex justify-center py-8">
-                <Loader2 class="h-5 w-5 animate-spin" style="color: var(--accent-color)" />
-              </div>
-
-              <div v-else-if="r2Assets.length === 0" class="ui-text-muted py-8 text-center text-xs">
-                还没有上传过 R2 壁纸
-              </div>
-
-              <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <div
-                  v-for="asset in r2Assets"
-                  :key="asset.id"
-                  class="ui-border group relative aspect-video overflow-hidden rounded-2xl border"
-                >
-                  <img
-                    :src="asset.url"
-                    :alt="asset.filename || '自定义壁纸'"
-                    class="h-full w-full cursor-pointer object-cover transition group-hover:scale-105"
-                    @click="applyWallpaper('r2', asset.url)"
-                  />
-                  <button
-                    type="button"
-                    aria-label="删除壁纸"
-                    class="absolute top-2 right-2 rounded-lg bg-black/60 p-1.5 text-rose-300 opacity-0 transition group-hover:opacity-100 hover:bg-rose-500 hover:text-white"
-                    title="删除壁纸"
-                    @click.stop="deleteR2Wallpaper(asset.id)"
-                  >
-                    <Trash2 class="h-3.5 w-3.5" />
-                  </button>
+          <!-- 本地壁纸（对标 go.itab.link：仅保存在本机 IndexedDB，最多 7 张，不同步） -->
+          <div v-else-if="activeTab === 'local'" class="space-y-4">
+            <div class="ui-surface flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs">
+              <div class="flex items-start gap-2.5">
+                <HardDrive class="mt-0.5 h-4 w-4 shrink-0" style="color: var(--accent-color)" />
+                <div>
+                  <div class="ui-text font-medium">
+                    本机壁纸库（{{ localAssets.length }} / {{ MAX_LOCAL_WALLPAPERS }}）
+                  </div>
+                  <div class="ui-text-muted mt-0.5">
+                    仅保存在本机浏览器 IndexedDB，最多 {{ MAX_LOCAL_WALLPAPERS }} 张，不占用服务器空间，不随导出或同步迁移
+                  </div>
                 </div>
               </div>
-            </template>
+            </div>
+
+            <label
+              class="ui-surface ui-text-secondary flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-dashed py-5 text-xs font-medium transition hover:opacity-90"
+              :class="localAssets.length >= MAX_LOCAL_WALLPAPERS ? 'pointer-events-none opacity-50' : ''"
+            >
+              <Loader2 v-if="uploading" class="h-4 w-4 animate-spin" />
+              <Upload v-else class="h-4 w-4" />
+              {{
+                localAssets.length >= MAX_LOCAL_WALLPAPERS
+                  ? `已达本机壁纸上限（${MAX_LOCAL_WALLPAPERS} 张），请先删除旧壁纸`
+                  : '选择本地图片设为壁纸（支持 JPG / PNG / WebP / GIF，最大 12MB）'
+              }}
+              <input
+                type="file"
+                accept="image/*"
+                class="hidden"
+                :disabled="localAssets.length >= MAX_LOCAL_WALLPAPERS || uploading"
+                @change="onUploadWallpaper"
+              />
+            </label>
+
+            <div v-if="loadingLocal" class="flex justify-center py-8">
+              <Loader2 class="h-5 w-5 animate-spin" style="color: var(--accent-color)" />
+            </div>
+
+            <div v-else-if="localAssets.length === 0" class="ui-text-muted py-8 text-center text-xs">
+              还没有添加本地壁纸，点击上方区域选择图片即可离线秒开
+            </div>
+
+            <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div
+                v-for="asset in localAssets"
+                :key="asset.id"
+                class="ui-border group relative aspect-video overflow-hidden rounded-2xl border"
+                :class="
+                  workspace.settings.wallpaper.mode === 'local' &&
+                  workspace.settings.wallpaper.value === asset.refUrl
+                    ? 'ring-2 ring-[var(--accent-color)]'
+                    : ''
+                "
+              >
+                <img
+                  :src="asset.previewUrl"
+                  :alt="asset.filename || '本地壁纸'"
+                  class="h-full w-full cursor-pointer object-cover transition group-hover:scale-105"
+                  @click="applyWallpaper('local', asset.refUrl)"
+                />
+                <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent px-2.5 py-2">
+                  <div class="truncate text-[11px] font-medium text-white">{{ asset.filename }}</div>
+                  <div class="text-[10px] text-white/70">{{ formatBytes(asset.sizeBytes) }}</div>
+                </div>
+                <Check
+                  v-if="
+                    workspace.settings.wallpaper.mode === 'local' &&
+                    workspace.settings.wallpaper.value === asset.refUrl
+                  "
+                  class="pointer-events-none absolute top-2 left-2 h-4 w-4 text-white drop-shadow"
+                />
+                <button
+                  type="button"
+                  aria-label="删除壁纸"
+                  class="absolute top-2 right-2 rounded-lg bg-black/60 p-1.5 text-rose-300 opacity-0 transition group-hover:opacity-100 hover:bg-rose-500 hover:text-white"
+                  title="删除本地壁纸"
+                  @click.stop="removeLocalWallpaper(asset)"
+                >
+                  <Trash2 class="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
 
           <!-- 在线图片 URL -->
           <div v-else class="space-y-4">
-            <label class="ui-text-secondary block text-xs">输入在线高清图片直链 URL</label>
+            <label class="ui-text-secondary block text-xs">输入在线高清图片直链 URL（可随备份迁移）</label>
             <div class="flex gap-2">
               <input
                 v-model="customUrl"

@@ -31,7 +31,7 @@ export function parseBookmarksHtml(htmlText: string): ParsedBookmarkGroup[] {
     const proxyFavicon = buildIconProxyUrl(url)
     if (!proxyFavicon) return
 
-    // Schema 限制 src <= 2048，仅保留极小内联图标；其余统一走服务端代理并自动落入 R2 缓存
+    // 仅保留极小内联书签图标；其余统一走边缘代理并自动命中 Edge Cache / 浏览器缓存
     const validDataIcon =
       iconAttr && iconAttr.startsWith('data:image/') && iconAttr.length <= 1800
         ? iconAttr

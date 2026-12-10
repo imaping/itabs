@@ -30,25 +30,16 @@ export const addEntryWidget = defineWidget<AddEntryConfig>({
   cardComponent: AddEntryCard,
   onClick: (ctx) => {
     const ui = useUiStore()
-    if (!ctx.canEdit) {
-      ui.notify('当前为只读浏览模式，请先输入管理密码解锁编辑', 'info')
-      ui.showAuthModal = true
-      return true
-    }
     ui.openAddLinkModal(ctx.config.defaultTab)
     return true
   },
-  getContextMenuItems: (ctx) => {
+  getContextMenuItems: () => {
     const ui = useUiStore()
     return [
       {
         label: '打开组件商店',
         icon: 'Blocks',
         action: () => {
-          if (!ctx.canEdit) {
-            ui.showAuthModal = true
-            return
-          }
           ui.openAddLinkModal('widgets')
         },
       },
@@ -56,10 +47,6 @@ export const addEntryWidget = defineWidget<AddEntryConfig>({
         label: '自定义网址图标',
         icon: 'Plus',
         action: () => {
-          if (!ctx.canEdit) {
-            ui.showAuthModal = true
-            return
-          }
           ui.openAddLinkModal('custom')
         },
       },

@@ -7,34 +7,5 @@
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
-  },
-  "vars": {
-    // "public-readonly": 公开只读 + 登录密码后可编辑（默认推荐）
-    // "private": 全站私密锁，未登录不返回书签数据
-    "ACCESS_MODE": "public-readonly"
-  },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "itabs-db",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
-      "migrations_dir": "migrations"
-    }
-  ],
-  "kv_namespaces": [
-    {
-      "binding": "CACHE",
-      "id": "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
-    }
-  ],
-  "r2_buckets": [
-    {
-      "binding": "MEDIA",
-      "bucket_name": "itabs-media"
-    }
-  ],
-  "triggers": {
-    // 每天 UTC 00:30（北京时间 08:30）定时刷新必应壁纸到 KV
-    "crons": ["30 0 * * *"]
   }
 }

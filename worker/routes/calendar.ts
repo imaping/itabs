@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { HolidayDayInfo, YearHolidaysResponse } from '@shared/schema'
 import type { AppEnv } from '../types'
+import { edgeCacheGetJson, edgeCachePutJson } from '../utils/edgeCache'
 
 const HOLIDAY_CACHE_TTL_SECONDS = 60 * 60 * 24 * 7 // 7 天
 
@@ -57,7 +58,7 @@ calendarRoutes.get('/holidays', async (c) => {
   const year = Number.isFinite(rawYear) && rawYear >= 2001 && rawYear <= 2099 ? rawYear : new Date().getFullYear()
 
   const cacheKey = `calendar:holidays:v1:${year}`
-  const cached = await c.env.CACHE.get<Record<string, HolidayDayInfo>>(cacheKey, 'json')
+  const cached = await edgeCacheGetJson<Record<string, HolidayDayInfo>>(cacheKey)
   if (cached) {
     const body: YearHolidaysResponse = { year, days: cached }
     return c.json(body)
@@ -65,9 +66,7 @@ calendarRoutes.get('/holidays', async (c) => {
 
   const days = (await fetchHolidayCn(year)) ?? {}
   if (Object.keys(days).length > 0) {
-    await c.env.CACHE.put(cacheKey, JSON.stringify(days), {
-      expirationTtl: HOLIDAY_CACHE_TTL_SECONDS,
-    })
+    await edgeCachePutJson(cacheKey, days, HOLIDAY_CACHE_TTL_SECONDS)
   }
 
   const body: YearHolidaysResponse = { year, days }

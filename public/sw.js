@@ -31,9 +31,6 @@ function isCacheableIconRequest(url) {
   if (url.pathname === '/api/icon') {
     return url.searchParams.get('refresh') !== '1'
   }
-  if (url.pathname.startsWith('/api/media/file/icon/')) {
-    return true
-  }
   return false
 }
 
@@ -43,7 +40,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url)
 
-  // 静态托管图标（/api/icon 与 R2 icon 文件）：Cache-First，二次打开 0 网络往返瞬出
+  // 边缘代理站点图标（/api/icon）：Cache-First，二次打开 0 网络往返瞬出
   if (isCacheableIconRequest(url)) {
     event.respondWith(
       caches.open(ICON_CACHE_NAME).then(async (cache) => {

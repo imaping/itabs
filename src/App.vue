@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Copy, LayoutGrid, Leaf, Loader2, Lock, RefreshCw } from 'lucide-vue-next'
+import { Copy, LayoutGrid, Leaf, Loader2, RefreshCw } from 'lucide-vue-next'
 import BlurAdjustBar from '@/components/common/BlurAdjustBar.vue'
 import ContextMenu from '@/components/common/ContextMenu.vue'
 import DragGhost from '@/components/common/DragGhost.vue'
@@ -10,7 +10,6 @@ import SearchBar from '@/components/layout/SearchBar.vue'
 import Sidebar from '@/components/layout/Sidebar.vue'
 import WallpaperBg from '@/components/layout/WallpaperBg.vue'
 import AddItemModal from '@/components/modals/AddItemModal.vue'
-import AuthModal from '@/components/modals/AuthModal.vue'
 import BookmarkImportModal from '@/components/modals/BookmarkImportModal.vue'
 import GroupModal from '@/components/modals/GroupModal.vue'
 import QuickSearchModal from '@/components/modals/QuickSearchModal.vue'
@@ -19,12 +18,11 @@ import WallpaperModal from '@/components/modals/WallpaperModal.vue'
 import FolderModal from '@/components/nav/FolderModal.vue'
 import NavGrid from '@/components/nav/NavGrid.vue'
 import WidgetModalHost from '@/widgets/WidgetModalHost.vue'
-import { useAuthStore } from '@/stores/useAuthStore'
 import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
+import { downloadLocalWallpaper } from '@/utils/localMedia'
 import { fetchRandomQuote, loadCachedQuote, type QuoteItem } from '@/utils/quote'
 
-const auth = useAuthStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
 
@@ -95,15 +93,37 @@ function onDesktopClick() {
   }
 }
 
-function getCurrentWallpaperDownloadUrl(): string {
+function canDownloadCurrentWallpaper(): boolean {
   const wp = workspace.settings.wallpaper
-  if (wp.mode === 'bing' || wp.mode === 'url' || wp.mode === 'r2') return wp.value || ''
-  return ''
+  return (wp.mode === 'bing' || wp.mode === 'url' || wp.mode === 'local') && Boolean(wp.value)
+}
+
+async function downloadCurrentWallpaper() {
+  const wp = workspace.settings.wallpaper
+  if (wp.mode === 'local') {
+    const ok = await downloadLocalWallpaper(wp.value)
+    if (!ok) ui.notify('当前本地壁纸不存在，无法下载', 'error')
+    return
+  }
+  if ((wp.mode === 'bing' || wp.mode === 'url') && wp.value) {
+    window.open(wp.value, '_blank', 'noopener,noreferrer')
+  }
 }
 
 function onDesktopContextMenu(e: MouseEvent) {
-  const downloadUrl = getCurrentWallpaperDownloadUrl()
+  const canDownload = canDownloadCurrentWallpaper()
   const items: ContextMenuItem[] = [
+    {
+      label: '添加图标 / 小组件',
+      icon: 'Plus',
+      action: () => ui.openAddLinkModal('widgets'),
+    },
+    {
+      label: ui.isEditHomeMode ? '退出编辑主页' : '编辑主页',
+      icon: 'SlidersHorizontal',
+      action: () => (ui.isEditHomeMode ? ui.exitEditHomeMode() : ui.enterEditHomeMode()),
+    },
+    { label: '—', divider: true },
     {
       label: '全局快搜书签',
       icon: 'Search',
@@ -115,16 +135,16 @@ function onDesktopContextMenu(e: MouseEvent) {
     {
       label: '更换壁纸',
       icon: 'Image',
-      shortcut: downloadUrl ? undefined : 'Ctrl+G',
+      shortcut: canDownload ? undefined : 'Ctrl+G',
       action: () => {
         ui.showWallpaperModal = true
       },
-      inlineActions: downloadUrl
+      inlineActions: canDownload
         ? [
             {
               icon: 'Download',
               title: '下载当前壁纸',
-              action: () => window.open(downloadUrl, '_blank', 'noopener,noreferrer'),
+              action: () => void downloadCurrentWallpaper(),
             },
           ]
         : undefined,
@@ -141,48 +161,27 @@ function onDesktopContextMenu(e: MouseEvent) {
       icon: isMinimal.value ? 'LayoutGrid' : 'Leaf',
       action: () => workspace.toggleLayoutMode(),
     },
+    { label: '—', divider: true },
+    ...(workspace.isWebDavActive
+      ? [
+          {
+            label: '立即同步到 WebDAV',
+            icon: 'CloudUpload',
+            action: () => void workspace.pushToWebDav(false),
+          },
+        ]
+      : []),
+    {
+      label: '备份与恢复',
+      icon: 'Download',
+      action: () => ui.openSettings('sync'),
+    },
+    {
+      label: '打开设置',
+      icon: 'Settings',
+      action: () => ui.openSettings('appearance'),
+    },
   ]
-
-  if (auth.canEdit) {
-    items.unshift(
-      {
-        label: '添加图标 / 小组件',
-        icon: 'Plus',
-        action: () => ui.openAddLinkModal('widgets'),
-      },
-      {
-        label: ui.isEditHomeMode ? '退出编辑主页' : '编辑主页',
-        icon: 'SlidersHorizontal',
-        action: () => (ui.isEditHomeMode ? ui.exitEditHomeMode() : ui.enterEditHomeMode()),
-      },
-      { label: '—', divider: true },
-    )
-    items.push(
-      { label: '—', divider: true },
-      {
-        label: '立即同步到云端',
-        icon: 'CloudUpload',
-        action: () => void workspace.pushNow({ backupLabel: '右键手动同步' }),
-      },
-    )
-  } else {
-    items.push(
-      { label: '—', divider: true },
-      {
-        label: '解锁编辑权限',
-        icon: 'Lock',
-        action: () => {
-          ui.showAuthModal = true
-        },
-      },
-    )
-  }
-
-  items.push({
-    label: '打开设置',
-    icon: 'Settings',
-    action: () => ui.openSettings('appearance'),
-  })
 
   ui.openContextMenu(e, items)
 }
@@ -247,16 +246,12 @@ function onDesktopWheel(e: WheelEvent) {
   ui.setActiveGroup(groups[nextIdx].id, delta > 0 ? 'down' : 'up')
 }
 
-onMounted(async () => {
+onMounted(() => {
   window.addEventListener('keydown', onGlobalKeyDown)
   colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
   colorSchemeQuery.addEventListener('change', applyThemeAndAccent)
 
   void refreshQuote(false)
-  await auth.refreshStatus()
-  if (!auth.needsLoginToView) {
-    await workspace.pullFromCloud(true)
-  }
 })
 
 onUnmounted(() => {
@@ -269,29 +264,8 @@ onUnmounted(() => {
   <div class="relative h-screen w-screen overflow-hidden">
     <WallpaperBg />
 
-    <!-- 私密模式未登录拦截屏（当 ACCESS_MODE=private 时生效） -->
-    <div
-      v-if="auth.needsLoginToView"
-      class="flex h-full w-full flex-col items-center justify-center gap-6 px-4 text-center"
-    >
-      <ClockHeader />
-      <div class="glass-panel w-full max-w-sm rounded-3xl p-6 shadow-2xl">
-        <Lock class="mx-auto mb-3 h-7 w-7" style="color: var(--accent-color)" />
-        <h1 class="ui-text text-base font-semibold">个人私密导航已锁定</h1>
-        <p class="ui-text-muted mt-1.5 text-xs">输入管理密码解锁并同步你的全部书签导航</p>
-        <button
-          type="button"
-          class="ui-btn-accent mt-4 w-full rounded-xl py-2.5 text-sm font-medium"
-          @click="ui.showAuthModal = true"
-        >
-          输入密码解锁
-        </button>
-      </div>
-    </div>
-
     <!-- 主桌面界面 -->
-    <template v-else>
-      <Sidebar v-if="!isMinimal" />
+    <Sidebar v-if="!isMinimal" />
 
       <!-- 右上角极简/导航模式切换 -->
       <div class="fixed top-4 right-5 z-30 flex items-center gap-2">
@@ -366,7 +340,6 @@ onUnmounted(() => {
           </div>
         </footer>
       </main>
-    </template>
 
     <!-- 弹窗与抽屉浮层 -->
     <FolderModal />
@@ -376,7 +349,6 @@ onUnmounted(() => {
     <GroupModal />
     <WallpaperModal />
     <SettingsModal />
-    <AuthModal />
     <BookmarkImportModal />
     <BlurAdjustBar />
     <DragGhost />

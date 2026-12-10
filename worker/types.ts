@@ -1,23 +1,10 @@
 export interface WorkerBindings {
-  DB: D1Database
-  CACHE: KVNamespace
-  MEDIA: R2Bucket
-  ACCESS_MODE?: string
-  ADMIN_PASSWORD?: string
-  JWT_SECRET?: string
+  /** 可选：和风天气 API Key（不配置时自动回退免费 Open-Meteo） */
   QWEATHER_KEY?: string
+  /** 可选：和风天气自定义 API Host */
   QWEATHER_API_HOST?: string
-}
-
-export interface AppVariables {
-  isAuthenticated: boolean
 }
 
 export type AppEnv = {
   Bindings: WorkerBindings
-  Variables: AppVariables
-}
-
-export function getAccessMode(env: WorkerBindings): 'public-readonly' | 'private' {
-  return env.ACCESS_MODE === 'private' ? 'private' : 'public-readonly'
 }

@@ -2,19 +2,17 @@
 import { computed, ref } from 'vue'
 import {
   BookmarkPlus,
+  Cloud,
+  HardDrive,
   Image as ImageIcon,
-  Lock,
   Plus,
   Search,
   Settings,
-  Unlock,
 } from 'lucide-vue-next'
-import { useAuthStore } from '@/stores/useAuthStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { resolveGroupIcon } from '@/utils/icons'
 
-const auth = useAuthStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
 
@@ -35,13 +33,7 @@ function onGroupContextMenu(e: MouseEvent, groupId: string) {
     {
       label: '编辑分组',
       icon: 'Pencil',
-      action: () => {
-        if (!auth.canEdit) {
-          ui.showAuthModal = true
-          return
-        }
-        ui.openGroupModal(group)
-      },
+      action: () => ui.openGroupModal(group),
     },
     {
       label: '删除分组',
@@ -54,10 +46,6 @@ function onGroupContextMenu(e: MouseEvent, groupId: string) {
 }
 
 function onGroupDragStart(index: number, e: DragEvent) {
-  if (!auth.canEdit) {
-    e.preventDefault()
-    return
-  }
   draggedIndex.value = index
   e.dataTransfer?.setData('text/plain', `group:${index}`)
 }
@@ -82,10 +70,21 @@ function onGroupDragEnd() {
 }
 
 const syncDotColor = computed(() => {
-  if (!auth.canEdit) return 'bg-slate-400'
   if (workspace.syncStatus === 'syncing') return 'bg-amber-400 animate-pulse'
-  if (workspace.syncStatus === 'conflict' || workspace.syncStatus === 'error') return 'bg-rose-500'
+  if (workspace.syncStatus === 'error') return 'bg-rose-500'
   return 'bg-emerald-400'
+})
+
+const storageTooltip = computed(() => {
+  if (!workspace.isWebDavActive) {
+    return '本地数据已自动保存（点击管理备份与 WebDAV 同步）'
+  }
+  if (workspace.syncStatus === 'syncing') return '正在同步至 WebDAV...'
+  if (workspace.syncStatus === 'error') return `WebDAV 同步异常：${workspace.lastSyncError || '点击查看详情'}`
+  if (workspace.webDavConfig.lastSyncAt) {
+    return `WebDAV 已同步（${new Date(workspace.webDavConfig.lastSyncAt).toLocaleString('zh-CN', { hour12: false })}）`
+  }
+  return 'WebDAV 已启用（点击管理同步与备份）'
 })
 </script>
 
@@ -107,15 +106,15 @@ const syncDotColor = computed(() => {
       backgroundColor: `rgba(15, 23, 42, ${sidebarCfg.opacity})`,
     }"
   >
-    <!-- 顶部：只读/编辑解锁按钮 -->
+    <!-- 顶部：本地存储 / WebDAV 同步状态快捷入口 -->
     <button
       type="button"
       class="relative mb-4 flex h-11 w-11 flex-col items-center justify-center rounded-2xl border border-white/12 bg-white/10 transition hover:bg-white/20"
-      :title="auth.canEdit ? '已解锁编辑（点击管理/退出）' : '只读模式（点击输入密码解锁编辑）'"
-      @click="ui.showAuthModal = true"
+      :title="storageTooltip"
+      @click="ui.openSettings('sync')"
     >
-      <Unlock v-if="auth.canEdit" class="h-4.5 w-4.5 text-emerald-300" />
-      <Lock v-else class="h-4.5 w-4.5 text-white/75" />
+      <Cloud v-if="workspace.isWebDavActive" class="h-4.5 w-4.5 text-sky-300" />
+      <HardDrive v-else class="h-4.5 w-4.5 text-emerald-300" />
       <span
         class="absolute right-1.5 bottom-1.5 h-2 w-2 rounded-full ring-2 ring-slate-900/70"
         :class="syncDotColor"
@@ -128,7 +127,7 @@ const syncDotColor = computed(() => {
         v-for="(group, index) in workspace.groups"
         :key="group.id"
         type="button"
-        :draggable="auth.canEdit"
+        draggable="true"
         class="relative flex w-full min-w-[46px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 transition"
         :class="[
           ui.activeGroupId === group.id
@@ -149,7 +148,6 @@ const syncDotColor = computed(() => {
       </button>
 
       <button
-        v-if="auth.canEdit"
         type="button"
         class="mt-1 flex h-9 w-9 items-center justify-center rounded-xl border border-dashed border-white/25 text-white/65 transition hover:border-white/50 hover:bg-white/10 hover:text-white"
         title="新建分组"
@@ -180,7 +178,6 @@ const syncDotColor = computed(() => {
       </button>
 
       <button
-        v-if="auth.canEdit"
         type="button"
         class="flex h-9 w-9 items-center justify-center rounded-xl text-white/70 transition hover:bg-white/15 hover:text-white"
         title="导入浏览器书签 HTML"

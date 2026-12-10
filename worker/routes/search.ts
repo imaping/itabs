@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import type { AppEnv } from '../types'
+import { edgeCacheGetJson, edgeCachePutJson } from '../utils/edgeCache'
 
 const SUGGEST_CACHE_TTL_SECONDS = 60 * 10 // 10 分钟
 
@@ -53,16 +54,14 @@ searchRoutes.get('/suggest', async (c) => {
   }
 
   const cacheKey = `suggest:${engine}:${q.toLowerCase()}`
-  const cached = await c.env.CACHE.get<string[]>(cacheKey, 'json')
+  const cached = await edgeCacheGetJson<string[]>(cacheKey)
   if (cached) {
     return c.json({ suggestions: cached })
   }
 
   const suggestions = await fetchSuggestions(engine, q)
   if (suggestions.length > 0) {
-    await c.env.CACHE.put(cacheKey, JSON.stringify(suggestions), {
-      expirationTtl: SUGGEST_CACHE_TTL_SECONDS,
-    })
+    await edgeCachePutJson(cacheKey, suggestions, SUGGEST_CACHE_TTL_SECONDS)
   }
   return c.json({ suggestions })
 })

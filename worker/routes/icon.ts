@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { findBrandByHostname, type BrandSiteEntry } from '@shared/brands'
-import type { AppEnv, WorkerBindings } from '../types'
-import { getAccessMode } from '../types'
+import type { AppEnv } from '../types'
+import { edgeCacheDelete, edgeCacheGetJson, edgeCachePutJson } from '../utils/edgeCache'
 import {
   MAX_HTML_BYTES,
   extractFaviconCandidates,
@@ -251,54 +251,33 @@ export async function buildIconCacheHash(siteOrigin: string, imgUrl?: URL | null
   return (await sha256Hex(canonical)).slice(0, 32)
 }
 
-export function buildIconR2Key(cacheHash: string): string {
-  return `icon-cache/${ICON_CACHE_VERSION}/${cacheHash}`
-}
-
 /**
- * 解析、抓取并把图标写入 R2 持久化缓存；供 /api/icon 与 /api/meta/fetch 复用
+ * 解析并抓取站点图标（品牌矢量库优先 -> 目标站高清图标 -> 公共 Favicon 兜底）；
+ * 使用 Edge Cache 记录 miss 标记，零 R2/KV 依赖。
  */
-export async function resolveAndCacheIcon(
-  env: WorkerBindings,
+export async function resolveSiteIcon(
   siteUrl: URL,
   options?: {
     imgUrl?: URL | null
     htmlCandidates?: string[]
     refresh?: boolean
-    skipR2Check?: boolean
   },
 ): Promise<{
   asset: ResolvedIconAsset | null
   cacheHash: string
-  fromCache: 'r2' | 'miss-cache' | 'brand' | 'origin' | 'none'
+  fromCache: 'miss-cache' | 'brand' | 'origin' | 'none'
 }> {
   const cacheHash = await buildIconCacheHash(siteUrl.origin, options?.imgUrl)
-  const r2Key = buildIconR2Key(cacheHash)
   const missKey = `icon:miss:${ICON_CACHE_VERSION}:${cacheHash}`
 
   if (!options?.refresh) {
-    if (!options?.skipR2Check) {
-      const cachedObj = await env.MEDIA.get(r2Key)
-      if (cachedObj) {
-        const contentType = cachedObj.httpMetadata?.contentType || 'image/png'
-        const bytes = new Uint8Array(await cachedObj.arrayBuffer())
-        if (bytes.byteLength >= MIN_ICON_BYTES) {
-          return {
-            asset: { bytes, contentType, sourceUrl: r2Key },
-            cacheHash,
-            fromCache: 'r2',
-          }
-        }
-      }
-    }
-
-    const missed = await env.CACHE.get(missKey)
-    if (missed) {
+    const missed = await edgeCacheGetJson<{ miss: boolean }>(missKey)
+    if (missed?.miss) {
       return { asset: null, cacheHash, fromCache: 'miss-cache' }
     }
   }
 
-  // 第一层：未显式指定外部图片 URL 时，优先命中共享品牌库（矢量 SVG + 安全留白）并落盘 R2
+  // 第一层：未显式指定外部图片 URL 时，优先命中共享品牌库（矢量 SVG + 安全留白）
   let resolved: ResolvedIconAsset | null = null
   let hitBrand = false
   if (!options?.imgUrl) {
@@ -342,7 +321,7 @@ export async function resolveAndCacheIcon(
     }
   }
 
-  // 源站抓取均失败时，按顺序尝试公共 Favicon 兜底服务并转存 R2
+  // 源站抓取均失败时，按顺序尝试公共 Favicon 兜底服务
   if (!resolved) {
     for (const fallbackUrl of buildFallbackProviderUrls(siteUrl.hostname)) {
       resolved = await tryDownloadImage(fallbackUrl, 3200)
@@ -351,24 +330,13 @@ export async function resolveAndCacheIcon(
   }
 
   if (resolved) {
-    await env.MEDIA.put(r2Key, resolved.bytes, {
-      httpMetadata: {
-        contentType: resolved.contentType,
-        cacheControl: `public, max-age=${ICON_CACHE_MAX_AGE}, immutable`,
-      },
-      customMetadata: {
-        origin: siteUrl.origin,
-        sourceUrl: resolved.sourceUrl.slice(0, 512),
-        updatedAt: String(Date.now()),
-      },
-    })
     if (options?.refresh) {
-      await env.CACHE.delete(missKey).catch(() => undefined)
+      await edgeCacheDelete(missKey)
     }
     return { asset: resolved, cacheHash, fromCache: hitBrand ? 'brand' : 'origin' }
   }
 
-  await env.CACHE.put(missKey, '1', { expirationTtl: MISS_CACHE_TTL_SECONDS }).catch(() => undefined)
+  await edgeCachePutJson(missKey, { miss: true }, MISS_CACHE_TTL_SECONDS)
   return { asset: null, cacheHash, fromCache: 'none' }
 }
 
@@ -376,16 +344,12 @@ function buildImageResponse(
   body: ReadableStream | Uint8Array,
   contentType: string,
   cacheTag: string,
-  etag?: string,
 ): Response {
   const headers = new Headers()
   headers.set('content-type', contentType)
   headers.set('cache-control', `public, max-age=${ICON_CACHE_MAX_AGE}, stale-while-revalidate=86400`)
   headers.set('x-content-type-options', 'nosniff')
   headers.set('x-icon-cache', cacheTag)
-  if (etag) {
-    headers.set('etag', etag)
-  }
   if (contentType.includes('svg')) {
     headers.set('content-security-policy', "default-src 'none'; sandbox")
   }
@@ -395,6 +359,21 @@ function buildImageResponse(
 export function buildIconEdgeCacheKey(requestUrl: string, cacheHash: string): Request {
   const reqOrigin = new URL(requestUrl).origin
   return new Request(`${reqOrigin}/api/icon/__edge/${ICON_CACHE_VERSION}/${cacheHash}`, { method: 'GET' })
+}
+
+export async function putIconEdgeCache(
+  requestUrl: string,
+  cacheHash: string,
+  asset: ResolvedIconAsset,
+  cacheTag = 'ORIGIN',
+): Promise<void> {
+  if (typeof caches === 'undefined' || !caches.default) return
+  try {
+    const res = buildImageResponse(asset.bytes, asset.contentType, cacheTag)
+    await caches.default.put(buildIconEdgeCacheKey(requestUrl, cacheHash), res)
+  } catch {
+    // 忽略本地开发或边缘缓存写入异常
+  }
 }
 
 export async function purgeIconEdgeCache(requestUrl: string, cacheHash: string): Promise<void> {
@@ -409,14 +388,9 @@ export async function purgeIconEdgeCache(requestUrl: string, cacheHash: string):
 export const iconRoutes = new Hono<AppEnv>()
 
 iconRoutes.get('/', async (c) => {
-  // 私密模式下未登录拒绝访问，公开只读模式直接放行
-  if (getAccessMode(c.env) === 'private' && !c.get('isAuthenticated')) {
-    return c.body(null, 401)
-  }
-
   const rawUrl = c.req.query('url')?.trim() || ''
   const rawImg = c.req.query('img')?.trim() || ''
-  const wantRefresh = c.req.query('refresh') === '1' && Boolean(c.get('isAuthenticated'))
+  const wantRefresh = c.req.query('refresh') === '1'
 
   const imgUrl = rawImg ? parsePublicHttpUrl(rawImg) : null
   const siteUrl = parsePublicHttpUrl(rawUrl) || (imgUrl ? parsePublicHttpUrl(imgUrl.origin) : null)
@@ -445,25 +419,10 @@ iconRoutes.get('/', async (c) => {
     }
   }
 
-  // 2. 命中 R2 持久化存储（流式透传，零额外内存拷贝）
-  const r2Key = buildIconR2Key(cacheHash)
-  if (!wantRefresh) {
-    const r2Obj = await c.env.MEDIA.get(r2Key)
-    if (r2Obj) {
-      const contentType = r2Obj.httpMetadata?.contentType || 'image/png'
-      const res = buildImageResponse(r2Obj.body, contentType, 'R2', r2Obj.httpEtag)
-      if (edgeCache) {
-        scheduleBg(edgeCache.put(edgeCacheKey, res.clone()))
-      }
-      return res
-    }
-  }
-
-  // 3. 源站 / 公共 Favicon 服务抓取并写入 R2
-  const { asset } = await resolveAndCacheIcon(c.env, siteUrl, {
+  // 2. 源站 / 品牌库 / 公共 Favicon 服务抓取并写入 Edge Cache
+  const { asset, fromCache } = await resolveSiteIcon(siteUrl, {
     imgUrl,
     refresh: wantRefresh,
-    skipR2Check: !wantRefresh,
   })
 
   if (!asset) {
@@ -473,7 +432,7 @@ iconRoutes.get('/', async (c) => {
     return new Response(null, { status: 404, headers: missHeaders })
   }
 
-  const res = buildImageResponse(asset.bytes, asset.contentType, 'ORIGIN')
+  const res = buildImageResponse(asset.bytes, asset.contentType, fromCache === 'brand' ? 'BRAND' : 'ORIGIN')
   if (edgeCache) {
     scheduleBg(edgeCache.put(edgeCacheKey, res.clone()))
   }

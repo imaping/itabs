@@ -21,7 +21,7 @@ export function normalizeSiteOrigin(rawUrl?: string): string | null {
 }
 
 /**
- * 构造统一的服务端图标代理 URL（由 Cloudflare Worker + R2 + Edge Cache 托管）
+ * 构造统一的服务端图标代理 URL（由 Cloudflare Worker + Edge Cache 无状态代理）
  */
 export function buildIconProxyUrl(
   siteUrl: string,
@@ -60,7 +60,7 @@ function isGenericRootFavicon(rawUrl: string): boolean {
 }
 
 /**
- * 判断图标地址是否已处于本地/托管链路（同源代理、R2 媒体、内联 data URI）
+ * 判断图标地址是否已处于本地/托管链路（同源代理、内联压缩 data URI）
  */
 export function isManagedIconUrl(src?: string): boolean {
   if (!src) return false
@@ -70,7 +70,7 @@ export function isManagedIconUrl(src?: string): boolean {
 /**
  * 统一解析最终给 <img> 使用的图标地址：
  * - text 模式返回 undefined
- * - upload 模式直接返回已托管地址（R2 / data URI）
+ * - upload 模式直接返回本地压缩后的 data URI（或兼容历史地址）
  * - favicon 模式统一收口到 /api/icon 代理，杜绝第三方外链直连
  */
 export function resolveIconImageSrc(icon: LinkIconConfig, siteUrl?: string): string | undefined {

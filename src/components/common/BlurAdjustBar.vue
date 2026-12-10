@@ -10,14 +10,14 @@ function updateBlur(e: Event) {
   const value = Number((e.target as HTMLInputElement).value)
   workspace.updateSettings((s) => {
     s.wallpaper.blur = value
-  }, true)
+  })
 }
 
 function updateMask(e: Event) {
   const value = Number((e.target as HTMLInputElement).value)
   workspace.updateSettings((s) => {
     s.wallpaper.maskOpacity = value
-  }, true)
+  })
 }
 </script>
 

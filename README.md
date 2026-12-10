@@ -1,93 +1,43 @@
-# itabs · 个人高颜值云同步网址导航起始页
+# itabs · 免部署数据库的本地优先网址导航起始页
 
-模仿 `go.itab.link` 打造的个人自用网址导航 Web/PWA 应用，基于 **Vue 3 + Pinia + Tailwind CSS v4 + Hono**，前后端一体化部署在 **Cloudflare Workers (Static Assets) + D1 + KV + R2 + Cron Triggers**，全部能力均可运行在 Cloudflare 免费额度内。
+参考 `go.itab.link` 打造的开箱即用网址导航 Web / PWA 应用，基于 **Vue 3 + Pinia + Tailwind CSS v4 + Hono**，前后端一体化部署在 **Cloudflare Workers (Static Assets)**。
+
+**零数据库、零对象存储、零账号体系**：所有用户数据（设置、分组、网址、压缩自定义图标、倒数日等小组件数据、本机壁纸）全部保存在浏览器本地；Cloudflare 仅提供网站静态托管与无状态边缘代理接口（解决站点元信息/图标抓取、搜索联想、必应每日壁纸、天气与节假日跨域问题）。
 
 ## 核心特性
 
-- **极简个人鉴权（公开只读 + 解锁编辑）**：无需注册账号；任何设备打开即可直接浏览和点击导航，点击左上角锁图标输入管理密码后即开启增删改、拖拽排序、R2 上传与云端自动同步（也可在 `wrangler.jsonc` 将 `ACCESS_MODE` 改为 `private` 开启全站私密锁）。
-- **网址导航核心体验**：
-  - 左侧多分组（支持增删改、拖拽排序、滚轮切组、`Alt+1~9` 快捷键直达）；
-  - 桌面混排网格（`1×1` / `2×1` 横卡 / `2×2` 大卡、拖拽排序、拖拽图标到另一图标中心自动合并为文件夹）；
-  - 文件夹九宫格预览、毛玻璃弹窗展开、内部拖拽与移出；
-  - 网址录入支持 Worker 后端自动抓取 Favicon 与标题（带 KV 缓存与 SSRF 防护）、纯色文字图标、R2 自定义上传图标、精选站点库；
-  - 一键导入 Chrome/Edge/Firefox 导出的 `bookmarks.html` 书签文件；
-  - `Ctrl+K` / `Ctrl+F` 全局秒搜所有分组与文件夹内的书签。
-- **聚合搜索与桌面视觉**：
-  - 内置主流与 AI 搜索引擎、`Tab` 快捷切引擎、自定义 `%s` 引擎、搜索联想代理与实时算式计算；
-  - 必应每日壁纸（Cron 定时缓存到 KV）、精选渐变/纯色、R2 自定义上传壁纸、底部实时模糊度与遮罩调节；
-  - 居中数字时钟（含农历）、一键切换极简模式、PWA 离线壳缓存与桌面安装。
-- **D1 云同步与灾备**：本地优先 0ms 首屏加载 + 乐观锁云端同步 + 自动/手动历史快照一键回滚 + JSON 导出/导入。
+- **开箱即用、天然多用户**：访问即直接自定义主页，无需配置数据库或管理密码，每位访客拥有独立的本地存储空间。
+- **分层本地存储架构**：
+  - **`localStorage`**：实时持久化设置、分组、网站列表、搜索配置与倒数日/日历/天气等小组件数据，首屏 0ms 渲染；
+  - **自定义上传图标**：前端自动等比压缩至 `128×128` 紧凑 Data URL，可直接随导出备份与未来 WebDAV 跨设备迁移；
+  - **`IndexedDB` 本机壁纸库**：对标 `go.itab.link`，支持本机上传最多 7 张高清壁纸（离线秒开、仅存本机、不随导出文件膨胀）。
+- **备份恢复与 WebDAV 跨设备同步**：
+  - 对标 `go.itab.link` 支持按模块勾选导出 `.itabdata` 备份文件（网站图标与分组 / 小组件数据 / 外观设置 / 搜索引擎）与导入恢复；
+  - 支持直接导入 Chrome / Edge / Firefox 导出的 `bookmarks.html` 书签；
+  - 支持拆分重置（仅重置外观设置 / 仅重置图标与分组）；
+  - 内置 **WebDAV 跨设备同步**（支持坚果云、Alist、Nextcloud 及自建 NAS）：默认通过无状态 Worker 转发解决跨域（含 SSRF 拦截与不落盘/不缓存保障），也可关闭代理改为浏览器直连局域网 NAS；凭据仅保存在本机，支持变更后自动防抖上传。
+- **网址导航与视觉体验**：
+  - 左侧多分组（拖拽排序、滚轮切组、`Alt+1~9` 快捷键）、混排网格（`1×1` / `2×1` / `1×2` / `2×2` / `4×2`）、拖拽合并文件夹、`Ctrl+K` 全局快搜；
+  - 聚合搜索（内置主流与 AI 引擎、`Tab` 切引擎、搜索联想、实时计算器）、数字时钟（含农历）、极简模式、PWA 离线安装。
 
 ---
 
-## 本地开发步骤
+## 本地开发
 
-### 1. 安装依赖
 ```bash
 pnpm install
-```
-> 也可使用 `npm install`。
-
-### 2. 配置本地密钥
-复制 `.dev.vars.example` 为 `.dev.vars` 并设置你的个人管理密码：
-```bash
-cp .dev.vars.example .dev.vars
-```
-编辑 `.dev.vars`：
-```env
-ADMIN_PASSWORD=你的强密码
-JWT_SECRET=至少32位的随机字符串
-```
-
-### 3. 初始化本地 D1 数据库表
-```bash
-pnpm db:migrate:local
-```
-
-### 4. 启动本地全栈开发服务器（Vue 3 HMR + 本地模拟 Worker / D1 / KV / R2）
-```bash
 pnpm dev
 ```
 
+无需创建 D1 / KV / R2，也无需配置 `.dev.vars` 即可直接运行（如需使用和风天气替代默认免费 Open-Meteo，可参考 `.dev.vars.example`）。
+
 ---
 
-## 部署到 Cloudflare
+## 一键部署到 Cloudflare
 
-### 1. 登录 Wrangler
 ```bash
 npx wrangler login
-```
-
-### 2. 创建 Cloudflare 存储资源
-依次执行以下命令，并将返回的 ID 填入 `wrangler.jsonc` 中对应占位符：
-```bash
-# 创建 D1 数据库
-npx wrangler d1 create itabs-db
-
-# 创建 KV 命名空间
-npx wrangler kv namespace create CACHE
-
-# 创建 R2 存储桶（需先在 Cloudflare 控制台开通 R2）
-npx wrangler r2 bucket create itabs-media
-```
-
-### 3. 应用线上 D1 迁移
-```bash
-pnpm db:migrate:remote
-```
-
-### 4. 配置线上管理密钥
-```bash
-npx wrangler secret put ADMIN_PASSWORD
-npx wrangler secret put JWT_SECRET
-```
-
-### 5. 构建并一键部署
-```bash
 pnpm deploy
 ```
 
-部署完成后即可通过 `https://itabs.<your-subdomain>.workers.dev` 访问，也可以在 Cloudflare 控制台为其绑定你自己的自定义域名。
-
-> **可选：切换为全站私密模式**  
-> 如需在未登录时隐藏所有书签，将 `wrangler.jsonc` 中的 `"ACCESS_MODE": "public-readonly"` 改为 `"private"` 后重新 `pnpm deploy` 即可。
+无需初始化任何数据库或存储桶，执行 `pnpm deploy` 即可完成上线，并可在 Cloudflare 控制台绑定自定义域名。

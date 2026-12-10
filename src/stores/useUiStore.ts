@@ -48,7 +48,6 @@ export const useUiStore = defineStore('ui', () => {
   const settingsTab = ref<string>('appearance')
   const showWallpaperModal = ref(false)
   const showWallpaperAdjustBar = ref(false)
-  const showAuthModal = ref(false)
   const showBookmarkImportModal = ref(false)
 
   // 分组新增/编辑弹窗
@@ -181,7 +180,6 @@ export const useUiStore = defineStore('ui', () => {
       showQuickSearch,
       showSettingsModal,
       showWallpaperModal,
-      showAuthModal,
       showBookmarkImportModal,
       showGroupModal,
     ],
@@ -215,10 +213,6 @@ export const useUiStore = defineStore('ui', () => {
     }
     if (showBookmarkImportModal.value) {
       showBookmarkImportModal.value = false
-      return true
-    }
-    if (showAuthModal.value) {
-      showAuthModal.value = false
       return true
     }
     if (showWallpaperModal.value) {
@@ -258,7 +252,6 @@ export const useUiStore = defineStore('ui', () => {
     settingsTab,
     showWallpaperModal,
     showWallpaperAdjustBar,
-    showAuthModal,
     showBookmarkImportModal,
     showGroupModal,
     editingGroup,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import {
   BookmarkPlus,
   Clock,
@@ -7,30 +7,27 @@ import {
   CloudDownload,
   CloudUpload,
   Download,
-  History,
+  HardDrive,
   Image as ImageIcon,
   LayoutGrid,
+  Link2,
+  Loader2,
   Palette,
   Plus,
   RotateCcw,
+  Save,
   Search,
   Sparkles,
   Trash2,
   Upload,
 } from 'lucide-vue-next'
 import { ACCENT_COLORS, CLOCK_FONTS } from '@shared/presets'
-import type { BackupSummary } from '@shared/schema'
-import { useAuthStore } from '@/stores/useAuthStore'
+import type { BackupModuleKey } from '@shared/schema'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
-import { api } from '@/utils/api'
 
-const auth = useAuthStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
-
-const backups = ref<BackupSummary[]>([])
-const loadingBackups = ref(false)
 
 const newEngine = reactive({
   name: '',
@@ -38,35 +35,76 @@ const newEngine = reactive({
   shortLabel: '',
 })
 
+const exportModules = reactive<Record<BackupModuleKey, boolean>>({
+  links: true,
+  widgets: true,
+  settings: true,
+  searchEngines: true,
+})
+
+const webdavForm = reactive({
+  enabled: workspace.webDavConfig.enabled,
+  endpoint: workspace.webDavConfig.endpoint,
+  username: workspace.webDavConfig.username,
+  password: workspace.webDavConfig.password,
+  remotePath: workspace.webDavConfig.remotePath,
+  useProxy: workspace.webDavConfig.useProxy,
+  autoSync: workspace.webDavConfig.autoSync,
+})
+
+const webdavAction = ref<'test' | 'push' | 'pull' | null>(null)
+const webdavBusy = computed(() => webdavAction.value !== null)
+
+const webdavStatusBadge = computed(() => {
+  if (workspace.syncStatus === 'syncing') {
+    return { text: '同步中', cls: 'bg-amber-500/15 text-amber-500 dark:text-amber-300' }
+  }
+  if (workspace.syncStatus === 'error') {
+    return { text: '同步异常', cls: 'bg-rose-500/15 text-rose-500 dark:text-rose-300' }
+  }
+  if (workspace.syncStatus === 'synced') {
+    return { text: '已同步', cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300' }
+  }
+  if (workspace.webDavConfig.enabled) {
+    return { text: '已启用', cls: 'bg-indigo-500/15 text-indigo-500 dark:text-indigo-300' }
+  }
+  return { text: '未启用', cls: 'bg-slate-500/15 text-slate-500 dark:text-slate-300' }
+})
+
+watch(
+  () => [ui.showSettingsModal, ui.settingsTab],
+  ([open, tab]) => {
+    if (open && tab === 'sync') {
+      webdavForm.enabled = workspace.webDavConfig.enabled
+      webdavForm.endpoint = workspace.webDavConfig.endpoint
+      webdavForm.username = workspace.webDavConfig.username
+      webdavForm.password = workspace.webDavConfig.password
+      webdavForm.remotePath = workspace.webDavConfig.remotePath
+      webdavForm.useProxy = workspace.webDavConfig.useProxy
+      webdavForm.autoSync = workspace.webDavConfig.autoSync
+    }
+  },
+)
+
 const tabs = [
   { id: 'appearance', label: '外观', icon: Palette },
   { id: 'icon', label: '图标', icon: LayoutGrid },
   { id: 'clock', label: '时钟', icon: Clock },
   { id: 'search', label: '搜索', icon: Search },
-  { id: 'sync', label: '同步', icon: Cloud },
+  { id: 'sync', label: '备份', icon: Cloud },
 ]
 
-async function fetchBackups() {
-  if (!auth.canEdit) return
-  loadingBackups.value = true
-  try {
-    const res = await api.getBackups()
-    backups.value = res.backups
-  } catch {
-    backups.value = []
-  } finally {
-    loadingBackups.value = false
-  }
-}
+const selectedExportModuleList = computed<BackupModuleKey[]>(() => {
+  const keys: BackupModuleKey[] = ['links', 'widgets', 'settings', 'searchEngines']
+  return keys.filter((k) => exportModules[k])
+})
 
-watch(
-  () => [ui.showSettingsModal, ui.settingsTab],
-  ([open, tab]) => {
-    if (open && tab === 'sync' && auth.canEdit) {
-      void fetchBackups()
-    }
-  },
-)
+const exportModuleOptions: Array<{ key: BackupModuleKey; label: string; desc: string }> = [
+  { key: 'links', label: '网站图标与分组', desc: '含 128×128 本地压缩上传图标' },
+  { key: 'widgets', label: '小组件数据', desc: '倒数日、日历、天气等组件配置' },
+  { key: 'settings', label: '外观与偏好设置', desc: '主题、时钟、布局（不含本机壁纸）' },
+  { key: 'searchEngines', label: '搜索引擎', desc: '启用状态与自定义搜索引擎' },
+]
 
 function addCustomEngine() {
   const name = newEngine.name.trim()
@@ -89,58 +127,108 @@ function addCustomEngine() {
   ui.notify(`已添加搜索引擎「${name}」`, 'success')
 }
 
-async function createManualBackup() {
-  try {
-    await workspace.pushNow({ backupLabel: '手动备份', silent: false })
-    await fetchBackups()
-  } catch {
-    // 提示已在 store 内处理
-  }
+function buildBackupFileName(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const datePart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  const timePart = `${pad(now.getHours())}_${pad(now.getMinutes())}`
+  return `iTab_${datePart}_${timePart}.itabdata`
 }
 
-async function restoreBackup(id: string) {
-  if (!window.confirm('确认恢复到该历史快照？当前数据会自动保存一份保护快照。')) return
-  try {
-    const res = await api.restoreBackup(id)
-    workspace.applyRestoredWorkspace(res)
-    await fetchBackups()
-    ui.notify('已成功恢复历史快照', 'success')
-  } catch (err) {
-    ui.notify(err instanceof Error ? err.message : '恢复失败', 'error')
+function exportBackup() {
+  const modules = selectedExportModuleList.value
+  if (modules.length === 0) {
+    ui.notify('请至少勾选一项要导出的内容', 'info')
+    return
   }
-}
-
-async function deleteBackup(id: string) {
-  try {
-    await api.deleteBackup(id)
-    backups.value = backups.value.filter((b) => b.id !== id)
-    ui.notify('已删除快照', 'info')
-  } catch (err) {
-    ui.notify(err instanceof Error ? err.message : '删除失败', 'error')
-  }
-}
-
-function exportJson() {
-  const blob = new Blob([JSON.stringify(workspace.payload, null, 2)], { type: 'application/json' })
+  const envelope = workspace.buildBackupEnvelope(modules)
+  const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `itabs-backup-${new Date().toISOString().slice(0, 10)}.json`
+  a.download = buildBackupFileName()
   a.click()
   URL.revokeObjectURL(url)
+  ui.notify('备份文件已导出，请妥善保存', 'success')
 }
 
-async function importJson(e: Event) {
+async function importBackup(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0]
   if (!file) return
   try {
     const text = await file.text()
-    workspace.replacePayloadFromImport(JSON.parse(text))
+    workspace.importBackupData(JSON.parse(text))
   } catch {
-    ui.notify('无法解析 JSON 备份文件', 'error')
+    ui.notify('无法解析备份文件，请确认选择的是有效的 .itabdata 或 .json 文件', 'error')
   } finally {
     ;(e.target as HTMLInputElement).value = ''
   }
+}
+
+function onAutoSyncChange() {
+  if (webdavForm.autoSync) {
+    webdavForm.enabled = true
+  }
+}
+
+function saveWebDavSettings(silent = false) {
+  const endpoint = webdavForm.endpoint.trim()
+  const enabled = Boolean(endpoint)
+  webdavForm.enabled = enabled
+  workspace.updateWebDavConfig({
+    enabled,
+    endpoint,
+    username: webdavForm.username.trim(),
+    password: webdavForm.password,
+    remotePath: webdavForm.remotePath.trim() || '/itabs/workspace.itabdata',
+    useProxy: webdavForm.useProxy,
+    autoSync: enabled ? webdavForm.autoSync : false,
+  })
+  if (!silent) {
+    ui.notify(
+      enabled ? 'WebDAV 同步配置已保存到本机（不会随备份文件导出）' : '已清除 WebDAV 服务器地址并停用同步',
+      'success',
+    )
+  }
+}
+
+async function runWebDavAction(action: 'test' | 'push' | 'pull') {
+  if (action === 'pull') {
+    if (!window.confirm('确认从 WebDAV 拉取备份并覆盖当前本地数据？（本机 IndexedDB 壁纸不受影响）')) {
+      return
+    }
+  }
+  saveWebDavSettings(true)
+  webdavAction.value = action
+  try {
+    if (action === 'test') {
+      const res = await workspace.testWebDavConnection()
+      if (res.ok && !webdavForm.enabled && webdavForm.endpoint.trim()) {
+        webdavForm.enabled = true
+        saveWebDavSettings(true)
+      }
+    } else if (action === 'push') {
+      await workspace.pushToWebDav(false)
+      webdavForm.enabled = workspace.webDavConfig.enabled
+    } else {
+      await workspace.pullFromWebDav()
+      webdavForm.enabled = workspace.webDavConfig.enabled
+    }
+  } finally {
+    webdavAction.value = null
+  }
+}
+
+function confirmResetSettings() {
+  if (!window.confirm('确认重置外观与偏好设置？你的网站图标、分组和小组件数据会完整保留。')) return
+  workspace.resetSettingsOnly()
+}
+
+function confirmResetIcons() {
+  if (!window.confirm('确认将分组、网站图标和小组件（含倒数日等）恢复为初始默认状态？建议先导出备份。')) {
+    return
+  }
+  workspace.resetIconsAndGroups()
 }
 
 function formatTime(ts: number): string {
@@ -162,7 +250,7 @@ function formatTime(ts: number): string {
         <div class="ui-border flex items-center justify-between border-b px-5 py-4">
           <div>
             <h2 class="ui-text text-base font-semibold">个人设置</h2>
-            <p class="ui-text-muted text-[11px]">调参实时生效 · 点击左侧空白或 ESC 收起</p>
+            <p class="ui-text-muted text-[11px]">调参实时保存于本机 · 点击左侧空白或 ESC 收起</p>
           </div>
         </div>
 
@@ -198,7 +286,7 @@ function formatTime(ts: number): string {
                     type="button"
                     class="rounded-xl py-2 font-medium transition"
                     :class="workspace.settings.theme === mode.id ? 'ui-btn-accent' : 'ui-btn-secondary'"
-                    @click="workspace.updateSettings((s) => { s.theme = mode.id }, true)"
+                    @click="workspace.updateSettings((s) => { s.theme = mode.id })"
                   >
                     {{ mode.label }}
                   </button>
@@ -219,7 +307,7 @@ function formatTime(ts: number): string {
                         : ''
                     "
                     :style="{ backgroundColor: color, color }"
-                    @click="workspace.updateSettings((s) => { s.accentColor = color }, true)"
+                    @click="workspace.updateSettings((s) => { s.accentColor = color })"
                   />
                   <label
                     class="ui-btn-secondary flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px]"
@@ -230,7 +318,7 @@ function formatTime(ts: number): string {
                       type="color"
                       class="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
                       :value="workspace.settings.accentColor"
-                      @input="workspace.updateSettings((s) => { s.accentColor = ($event.target as HTMLInputElement).value }, true)"
+                      @input="workspace.updateSettings((s) => { s.accentColor = ($event.target as HTMLInputElement).value })"
                     />
                   </label>
                 </div>
@@ -260,7 +348,7 @@ function formatTime(ts: number): string {
                     max="40"
                     :value="workspace.settings.wallpaper.blur"
                     class="w-full"
-                    @input="workspace.updateSettings((s) => { s.wallpaper.blur = Number(($event.target as HTMLInputElement).value) }, true)"
+                    @input="workspace.updateSettings((s) => { s.wallpaper.blur = Number(($event.target as HTMLInputElement).value) })"
                   />
                 </label>
 
@@ -275,7 +363,7 @@ function formatTime(ts: number): string {
                     max="90"
                     :value="workspace.settings.wallpaper.maskOpacity"
                     class="w-full"
-                    @input="workspace.updateSettings((s) => { s.wallpaper.maskOpacity = Number(($event.target as HTMLInputElement).value) }, true)"
+                    @input="workspace.updateSettings((s) => { s.wallpaper.maskOpacity = Number(($event.target as HTMLInputElement).value) })"
                   />
                 </label>
               </section>
@@ -298,7 +386,7 @@ function formatTime(ts: number): string {
                     type="checkbox"
                     class="h-4 w-4"
                     :checked="workspace.settings.showFooterQuote"
-                    @change="workspace.updateSettings((s) => { s.showFooterQuote = ($event.target as HTMLInputElement).checked }, true)"
+                    @change="workspace.updateSettings((s) => { s.showFooterQuote = ($event.target as HTMLInputElement).checked })"
                   />
                 </label>
               </section>
@@ -314,7 +402,7 @@ function formatTime(ts: number): string {
                       type="button"
                       class="rounded-xl px-3 py-1.5 font-medium"
                       :class="workspace.settings.icon.style === 'rounded' ? 'ui-btn-accent' : 'ui-btn-secondary'"
-                      @click="workspace.updateSettings((s) => { s.icon.style = 'rounded' }, true)"
+                      @click="workspace.updateSettings((s) => { s.icon.style = 'rounded' })"
                     >
                       圆角
                     </button>
@@ -322,7 +410,7 @@ function formatTime(ts: number): string {
                       type="button"
                       class="rounded-xl px-3 py-1.5 font-medium"
                       :class="workspace.settings.icon.style === 'circle' ? 'ui-btn-accent' : 'ui-btn-secondary'"
-                      @click="workspace.updateSettings((s) => { s.icon.style = 'circle' }, true)"
+                      @click="workspace.updateSettings((s) => { s.icon.style = 'circle' })"
                     >
                       圆形
                     </button>
@@ -340,7 +428,7 @@ function formatTime(ts: number): string {
                     max="92"
                     :value="workspace.settings.icon.size"
                     class="w-full"
-                    @input="workspace.updateSettings((s) => { s.icon.size = Number(($event.target as HTMLInputElement).value) }, true)"
+                    @input="workspace.updateSettings((s) => { s.icon.size = Number(($event.target as HTMLInputElement).value) })"
                   />
                 </label>
 
@@ -355,7 +443,7 @@ function formatTime(ts: number): string {
                     max="32"
                     :value="workspace.settings.icon.radius"
                     class="w-full"
-                    @input="workspace.updateSettings((s) => { s.icon.radius = Number(($event.target as HTMLInputElement).value) }, true)"
+                    @input="workspace.updateSettings((s) => { s.icon.radius = Number(($event.target as HTMLInputElement).value) })"
                   />
                 </label>
 
@@ -370,7 +458,7 @@ function formatTime(ts: number): string {
                     max="44"
                     :value="workspace.settings.icon.gap"
                     class="w-full"
-                    @input="workspace.updateSettings((s) => { s.icon.gap = Number(($event.target as HTMLInputElement).value) }, true)"
+                    @input="workspace.updateSettings((s) => { s.icon.gap = Number(($event.target as HTMLInputElement).value) })"
                   />
                 </label>
 
@@ -386,7 +474,7 @@ function formatTime(ts: number): string {
                     step="20"
                     :value="workspace.settings.icon.maxWidth"
                     class="w-full"
-                    @input="workspace.updateSettings((s) => { s.icon.maxWidth = Number(($event.target as HTMLInputElement).value) }, true)"
+                    @input="workspace.updateSettings((s) => { s.icon.maxWidth = Number(($event.target as HTMLInputElement).value) })"
                   />
                 </label>
               </section>
@@ -398,7 +486,7 @@ function formatTime(ts: number): string {
                     type="checkbox"
                     class="h-4 w-4"
                     :checked="workspace.settings.icon.showLabel"
-                    @change="workspace.updateSettings((s) => { s.icon.showLabel = ($event.target as HTMLInputElement).checked }, true)"
+                    @change="workspace.updateSettings((s) => { s.icon.showLabel = ($event.target as HTMLInputElement).checked })"
                   />
                 </label>
 
@@ -408,17 +496,17 @@ function formatTime(ts: number): string {
                     type="checkbox"
                     class="h-4 w-4"
                     :checked="workspace.settings.icon.openInNewTab"
-                    @change="workspace.updateSettings((s) => { s.icon.openInNewTab = ($event.target as HTMLInputElement).checked }, true)"
+                    @change="workspace.updateSettings((s) => { s.icon.openInNewTab = ($event.target as HTMLInputElement).checked })"
                   />
                 </label>
 
-                <div v-if="auth.canEdit" class="ui-border flex items-center justify-between gap-3 border-t pt-3">
+                <div class="ui-border flex items-center justify-between gap-3 border-t pt-3">
                   <div>
                     <div class="ui-text flex items-center gap-1 font-medium">
                       <Sparkles class="h-3.5 w-3.5" style="color: var(--accent-color)" />
-                      一键统一托管官网图标
+                      一键升级官网高清图标
                     </div>
-                    <div class="ui-text-muted mt-0.5 text-[11px]">将纯色文字与旧外链图标统一迁移至云端缓存托管</div>
+                    <div class="ui-text-muted mt-0.5 text-[11px]">将纯色文字与旧外链图标统一升级为边缘代理高清图标</div>
                   </div>
                   <button
                     type="button"
@@ -442,7 +530,7 @@ function formatTime(ts: number): string {
                       type="checkbox"
                       class="h-4 w-4"
                       :checked="workspace.settings.clock.show"
-                      @change="workspace.updateSettings((s) => { s.clock.show = ($event.target as HTMLInputElement).checked }, true)"
+                      @change="workspace.updateSettings((s) => { s.clock.show = ($event.target as HTMLInputElement).checked })"
                     />
                   </label>
                   <label class="ui-btn-secondary flex items-center justify-between rounded-xl px-3 py-2">
@@ -451,7 +539,7 @@ function formatTime(ts: number): string {
                       type="checkbox"
                       class="h-4 w-4"
                       :checked="workspace.settings.clock.hour24"
-                      @change="workspace.updateSettings((s) => { s.clock.hour24 = ($event.target as HTMLInputElement).checked }, true)"
+                      @change="workspace.updateSettings((s) => { s.clock.hour24 = ($event.target as HTMLInputElement).checked })"
                     />
                   </label>
                   <label class="ui-btn-secondary flex items-center justify-between rounded-xl px-3 py-2">
@@ -460,7 +548,7 @@ function formatTime(ts: number): string {
                       type="checkbox"
                       class="h-4 w-4"
                       :checked="workspace.settings.clock.showSeconds"
-                      @change="workspace.updateSettings((s) => { s.clock.showSeconds = ($event.target as HTMLInputElement).checked }, true)"
+                      @change="workspace.updateSettings((s) => { s.clock.showSeconds = ($event.target as HTMLInputElement).checked })"
                     />
                   </label>
                   <label class="ui-btn-secondary flex items-center justify-between rounded-xl px-3 py-2">
@@ -469,7 +557,7 @@ function formatTime(ts: number): string {
                       type="checkbox"
                       class="h-4 w-4"
                       :checked="workspace.settings.clock.showLunar"
-                      @change="workspace.updateSettings((s) => { s.clock.showLunar = ($event.target as HTMLInputElement).checked }, true)"
+                      @change="workspace.updateSettings((s) => { s.clock.showLunar = ($event.target as HTMLInputElement).checked })"
                     />
                   </label>
                 </div>
@@ -485,7 +573,7 @@ function formatTime(ts: number): string {
                     max="110"
                     :value="workspace.settings.clock.fontSize"
                     class="w-full"
-                    @input="workspace.updateSettings((s) => { s.clock.fontSize = Number(($event.target as HTMLInputElement).value) }, true)"
+                    @input="workspace.updateSettings((s) => { s.clock.fontSize = Number(($event.target as HTMLInputElement).value) })"
                   />
                 </label>
 
@@ -496,7 +584,7 @@ function formatTime(ts: number): string {
                     type="button"
                     class="rounded-xl px-3 py-1.5 font-medium"
                     :class="workspace.settings.clock.fontFamily === font.id ? 'ui-btn-accent' : 'ui-btn-secondary'"
-                    @click="workspace.updateSettings((s) => { s.clock.fontFamily = font.id }, true)"
+                    @click="workspace.updateSettings((s) => { s.clock.fontFamily = font.id })"
                   >
                     {{ font.label }}
                   </button>
@@ -512,7 +600,7 @@ function formatTime(ts: number): string {
                       type="button"
                       class="rounded-xl px-3 py-1.5 font-medium"
                       :class="workspace.settings.sidebar.position === 'left' ? 'ui-btn-accent' : 'ui-btn-secondary'"
-                      @click="workspace.updateSettings((s) => { s.sidebar.position = 'left' }, true)"
+                      @click="workspace.updateSettings((s) => { s.sidebar.position = 'left' })"
                     >
                       左侧
                     </button>
@@ -520,7 +608,7 @@ function formatTime(ts: number): string {
                       type="button"
                       class="rounded-xl px-3 py-1.5 font-medium"
                       :class="workspace.settings.sidebar.position === 'right' ? 'ui-btn-accent' : 'ui-btn-secondary'"
-                      @click="workspace.updateSettings((s) => { s.sidebar.position = 'right' }, true)"
+                      @click="workspace.updateSettings((s) => { s.sidebar.position = 'right' })"
                     >
                       右侧
                     </button>
@@ -533,7 +621,7 @@ function formatTime(ts: number): string {
                     type="checkbox"
                     class="h-4 w-4"
                     :checked="workspace.settings.sidebar.autoHide"
-                    @change="workspace.updateSettings((s) => { s.sidebar.autoHide = ($event.target as HTMLInputElement).checked }, true)"
+                    @change="workspace.updateSettings((s) => { s.sidebar.autoHide = ($event.target as HTMLInputElement).checked })"
                   />
                 </label>
 
@@ -543,7 +631,7 @@ function formatTime(ts: number): string {
                     type="checkbox"
                     class="h-4 w-4"
                     :checked="workspace.settings.sidebar.wheelSwitch"
-                    @change="workspace.updateSettings((s) => { s.sidebar.wheelSwitch = ($event.target as HTMLInputElement).checked }, true)"
+                    @change="workspace.updateSettings((s) => { s.sidebar.wheelSwitch = ($event.target as HTMLInputElement).checked })"
                   />
                 </label>
               </section>
@@ -558,7 +646,7 @@ function formatTime(ts: number): string {
                     type="checkbox"
                     class="h-4 w-4"
                     :checked="workspace.settings.search.show"
-                    @change="workspace.updateSettings((s) => { s.search.show = ($event.target as HTMLInputElement).checked }, true)"
+                    @change="workspace.updateSettings((s) => { s.search.show = ($event.target as HTMLInputElement).checked })"
                   />
                 </label>
 
@@ -568,7 +656,7 @@ function formatTime(ts: number): string {
                     type="checkbox"
                     class="h-4 w-4"
                     :checked="workspace.settings.search.showSuggest"
-                    @change="workspace.updateSettings((s) => { s.search.showSuggest = ($event.target as HTMLInputElement).checked }, true)"
+                    @change="workspace.updateSettings((s) => { s.search.showSuggest = ($event.target as HTMLInputElement).checked })"
                   />
                 </label>
               </section>
@@ -591,7 +679,7 @@ function formatTime(ts: number): string {
                       <span class="truncate">{{ engine.name }}</span>
                     </label>
                     <button
-                      v-if="auth.canEdit && engine.id.startsWith('engine-')"
+                      v-if="engine.id.startsWith('engine-')"
                       type="button"
                       class="ui-text-muted hover:text-rose-500"
                       @click="workspace.deleteSearchEngine(engine.id)"
@@ -602,7 +690,7 @@ function formatTime(ts: number): string {
                 </div>
               </section>
 
-              <section v-if="auth.canEdit" class="ui-surface space-y-2.5 rounded-2xl p-4">
+              <section class="ui-surface space-y-2.5 rounded-2xl p-4">
                 <div class="ui-text font-medium">添加自定义搜索引擎</div>
                 <div class="grid grid-cols-3 gap-2">
                   <input
@@ -636,121 +724,230 @@ function formatTime(ts: number): string {
               </section>
             </template>
 
-            <!-- 云同步与备份 -->
+            <!-- 备份与恢复 + WebDAV 同步预留 -->
             <template v-else-if="ui.settingsTab === 'sync'">
+              <!-- 本地存储概览 -->
+              <section class="ui-surface space-y-2 rounded-2xl p-4">
+                <div class="flex items-center gap-2">
+                  <HardDrive class="h-4 w-4 shrink-0" style="color: var(--accent-color)" />
+                  <div class="ui-text font-medium">纯本地存储模式</div>
+                </div>
+                <p class="ui-text-muted text-[11px] leading-relaxed">
+                  设置、网站、压缩图标与倒数日等数据全部保存在本机浏览器，无需账号且不经过服务器。清理浏览器数据前请导出备份。
+                </p>
+                <div class="ui-text-secondary text-[11px]">
+                  本地修订：#{{ workspace.localRevision }} · 最近保存：{{ formatTime(workspace.updatedAt) }}
+                </div>
+              </section>
+
+              <!-- 分模块导出与导入（对标 go.itab.link） -->
               <section class="ui-surface space-y-3 rounded-2xl p-4">
                 <div>
-                  <div class="ui-text font-medium">Cloudflare D1 云端同步</div>
-                  <div class="ui-text-muted mt-0.5">
-                    当前版本：v{{ workspace.revision }} · 状态：{{ workspace.syncStatus }}
+                  <div class="ui-text font-medium">本地备份与恢复</div>
+                  <div class="ui-text-muted mt-0.5 text-[11px]">
+                    勾选需要导出的模块（导出为 .itabdata 纯 JSON 文件，支持跨浏览器恢复）
                   </div>
                 </div>
+
+                <div class="grid grid-cols-1 gap-1.5">
+                  <label
+                    v-for="opt in exportModuleOptions"
+                    :key="opt.key"
+                    class="ui-btn-secondary flex cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2"
+                  >
+                    <div class="min-w-0">
+                      <div class="ui-text font-medium">{{ opt.label }}</div>
+                      <div class="ui-text-muted truncate text-[10px]">{{ opt.desc }}</div>
+                    </div>
+                    <input
+                      v-model="exportModules[opt.key]"
+                      type="checkbox"
+                      class="h-4 w-4 shrink-0"
+                    />
+                  </label>
+                </div>
+
+                <div class="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    class="ui-btn-accent flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-medium"
+                    @click="exportBackup"
+                  >
+                    <Download class="h-3.5 w-3.5" />
+                    导出本地数据
+                  </button>
+
+                  <label
+                    class="ui-btn-secondary flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 font-medium"
+                  >
+                    <Upload class="h-3.5 w-3.5" />
+                    导入备份数据
+                    <input type="file" accept=".itabdata,.json" class="hidden" @change="importBackup" />
+                  </label>
+
+                  <button
+                    type="button"
+                    class="ui-btn-secondary flex items-center gap-1.5 rounded-xl px-3 py-2 font-medium"
+                    @click="ui.showSettingsModal = false; ui.showBookmarkImportModal = true"
+                  >
+                    <BookmarkPlus class="h-3.5 w-3.5" />
+                    导入书签 HTML
+                  </button>
+                </div>
+              </section>
+
+              <!-- WebDAV 跨设备同步 -->
+              <section class="ui-surface space-y-3 rounded-2xl p-4">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5">
+                    <Cloud class="h-4 w-4" style="color: var(--accent-color)" />
+                    <span class="ui-text font-medium">WebDAV 跨设备同步</span>
+                  </div>
+                  <span
+                    class="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                    :class="webdavStatusBadge.cls"
+                  >
+                    {{ webdavStatusBadge.text }}
+                  </span>
+                </div>
+
+                <p class="ui-text-muted text-[11px] leading-relaxed">
+                  支持坚果云、Alist、Nextcloud 或自建 NAS。凭据仅保存在本机浏览器，绝不写入导出备份文件，站点服务端零存储。
+                </p>
+
+                <div
+                  v-if="workspace.webDavConfig.lastSyncAt"
+                  class="ui-text-secondary text-[11px]"
+                >
+                  最近同步：{{ formatTime(workspace.webDavConfig.lastSyncAt) }}
+                </div>
+
+                <div
+                  v-if="workspace.lastSyncError"
+                  class="rounded-xl bg-rose-500/12 px-3 py-2 text-[11px] leading-relaxed text-rose-500 dark:text-rose-300"
+                >
+                  {{ workspace.lastSyncError }}
+                </div>
+
+                <div class="space-y-2">
+                  <input
+                    v-model="webdavForm.endpoint"
+                    type="url"
+                    placeholder="服务器地址，如 https://dav.jianguoyun.com/dav/"
+                    class="ui-input w-full rounded-xl px-3 py-2"
+                  />
+                  <div class="grid grid-cols-2 gap-2">
+                    <input
+                      v-model="webdavForm.username"
+                      type="text"
+                      autocomplete="off"
+                      placeholder="用户名 / 邮箱"
+                      class="ui-input rounded-xl px-3 py-2"
+                    />
+                    <input
+                      v-model="webdavForm.password"
+                      type="password"
+                      autocomplete="off"
+                      placeholder="应用密码"
+                      class="ui-input rounded-xl px-3 py-2"
+                    />
+                  </div>
+                  <input
+                    v-model="webdavForm.remotePath"
+                    type="text"
+                    placeholder="远程备份路径，如 /itabs/workspace.itabdata"
+                    class="ui-input w-full rounded-xl px-3 py-2"
+                  />
+
+                  <label class="flex cursor-pointer items-center justify-between pt-1">
+                    <div>
+                      <div class="ui-text-secondary">经由站点无状态代理转发</div>
+                      <div class="ui-text-muted text-[10px]">推荐开启以解决坚果云等跨域限制；访问内网 NAS 请关闭走直连</div>
+                    </div>
+                    <input
+                      v-model="webdavForm.useProxy"
+                      type="checkbox"
+                      class="h-4 w-4 shrink-0"
+                    />
+                  </label>
+
+                  <label class="flex cursor-pointer items-center justify-between pt-0.5">
+                    <div>
+                      <div class="ui-text-secondary">修改后自动上传同步</div>
+                      <div class="ui-text-muted text-[10px]">本地变更停止 2 秒后自动静默推送至 WebDAV</div>
+                    </div>
+                    <input
+                      v-model="webdavForm.autoSync"
+                      type="checkbox"
+                      class="h-4 w-4 shrink-0"
+                      @change="onAutoSyncChange"
+                    />
+                  </label>
+                </div>
+
+                <div class="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    :disabled="webdavBusy"
+                    class="ui-btn-accent flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium"
+                    @click="saveWebDavSettings(false)"
+                  >
+                    <Save class="h-3.5 w-3.5" />
+                    保存配置
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="webdavBusy"
+                    class="ui-btn-secondary flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium"
+                    @click="runWebDavAction('test')"
+                  >
+                    <Loader2 v-if="webdavAction === 'test'" class="h-3.5 w-3.5 animate-spin" />
+                    <Link2 v-else class="h-3.5 w-3.5" />
+                    测试连接
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="webdavBusy"
+                    class="ui-btn-secondary flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium"
+                    @click="runWebDavAction('push')"
+                  >
+                    <Loader2 v-if="webdavAction === 'push'" class="h-3.5 w-3.5 animate-spin" />
+                    <CloudUpload v-else class="h-3.5 w-3.5" />
+                    上传同步
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="webdavBusy"
+                    class="ui-btn-secondary flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium"
+                    @click="runWebDavAction('pull')"
+                  >
+                    <Loader2 v-if="webdavAction === 'pull'" class="h-3.5 w-3.5 animate-spin" />
+                    <CloudDownload v-else class="h-3.5 w-3.5" />
+                    拉取恢复
+                  </button>
+                </div>
+              </section>
+
+              <!-- 拆分重置（对标 go.itab.link：重置设置与重置图标分离） -->
+              <section class="ui-surface space-y-2.5 rounded-2xl p-4">
+                <div class="ui-text font-medium">重置数据</div>
                 <div class="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    class="ui-btn-secondary flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium"
-                    @click="workspace.pullFromCloud(false)"
+                    class="flex items-center gap-1.5 rounded-xl bg-amber-500/15 px-3 py-2 font-medium text-amber-600 hover:bg-amber-500/25 dark:text-amber-300"
+                    @click="confirmResetSettings"
                   >
-                    <CloudDownload class="h-3.5 w-3.5" />
-                    拉取云端
+                    <RotateCcw class="h-3.5 w-3.5" />
+                    重置外观设置
                   </button>
                   <button
-                    v-if="auth.canEdit"
                     type="button"
-                    class="ui-btn-accent flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium"
-                    @click="createManualBackup"
+                    class="flex items-center gap-1.5 rounded-xl bg-rose-500/15 px-3 py-2 font-medium text-rose-500 hover:bg-rose-500/25 dark:text-rose-300"
+                    @click="confirmResetIcons"
                   >
-                    <CloudUpload class="h-3.5 w-3.5" />
-                    立即同步并备份
+                    <RotateCcw class="h-3.5 w-3.5" />
+                    重置图标与分组
                   </button>
-                  <button
-                    v-if="auth.canEdit && workspace.syncStatus === 'conflict'"
-                    type="button"
-                    class="rounded-xl bg-amber-500 px-3 py-1.5 font-medium text-slate-950 hover:bg-amber-400"
-                    @click="workspace.pushNow({ force: true, backupLabel: '冲突强制覆盖' })"
-                  >
-                    强制覆盖云端
-                  </button>
-                </div>
-              </section>
-
-              <section class="ui-surface flex flex-wrap gap-2 rounded-2xl p-4">
-                <button
-                  type="button"
-                  class="ui-btn-secondary flex items-center gap-1.5 rounded-xl px-3 py-2 font-medium"
-                  @click="exportJson"
-                >
-                  <Download class="h-3.5 w-3.5" />
-                  导出 JSON
-                </button>
-
-                <label
-                  v-if="auth.canEdit"
-                  class="ui-btn-secondary flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 font-medium"
-                >
-                  <Upload class="h-3.5 w-3.5" />
-                  导入 JSON
-                  <input type="file" accept=".json" class="hidden" @change="importJson" />
-                </label>
-
-                <button
-                  v-if="auth.canEdit"
-                  type="button"
-                  class="ui-btn-secondary flex items-center gap-1.5 rounded-xl px-3 py-2 font-medium"
-                  @click="ui.showSettingsModal = false; ui.showBookmarkImportModal = true"
-                >
-                  <BookmarkPlus class="h-3.5 w-3.5" />
-                  导入书签 HTML
-                </button>
-
-                <button
-                  v-if="auth.canEdit"
-                  type="button"
-                  class="flex items-center gap-1.5 rounded-xl bg-rose-500/15 px-3 py-2 font-medium text-rose-500 hover:bg-rose-500/25 dark:text-rose-300"
-                  @click="workspace.resetSettingsOnly()"
-                >
-                  <RotateCcw class="h-3.5 w-3.5" />
-                  重置外观
-                </button>
-              </section>
-
-              <section v-if="auth.canEdit" class="ui-surface space-y-2.5 rounded-2xl p-4">
-                <div class="ui-text flex items-center gap-1.5 font-medium">
-                  <History class="h-4 w-4" style="color: var(--accent-color)" />
-                  云端历史快照（最近 30 条）
-                </div>
-
-                <div v-if="loadingBackups" class="ui-text-muted py-4 text-center">加载中...</div>
-                <div v-else-if="backups.length === 0" class="ui-text-muted py-4 text-center">
-                  暂无历史快照
-                </div>
-                <div v-else class="max-h-60 space-y-1.5 overflow-y-auto pr-1">
-                  <div
-                    v-for="bk in backups"
-                    :key="bk.id"
-                    class="ui-btn-secondary flex items-center justify-between rounded-xl px-3 py-2"
-                  >
-                    <div class="min-w-0 pr-2">
-                      <div class="ui-text truncate font-medium">{{ bk.label }} (v{{ bk.revision }})</div>
-                      <div class="ui-text-muted text-[11px]">{{ formatTime(bk.createdAt) }}</div>
-                    </div>
-                    <div class="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        class="ui-btn-accent rounded-lg px-2.5 py-1 text-[11px]"
-                        @click="restoreBackup(bk.id)"
-                      >
-                        恢复
-                      </button>
-                      <button
-                        type="button"
-                        class="ui-icon-btn rounded-lg p-1 hover:text-rose-500"
-                        @click="deleteBackup(bk.id)"
-                      >
-                        <Trash2 class="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
                 </div>
               </section>
             </template>

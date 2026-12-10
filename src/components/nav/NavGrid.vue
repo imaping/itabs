@@ -9,7 +9,6 @@ import {
   getTileVisualWidth,
 } from '@shared/grid'
 import type { GridItem } from '@shared/schema'
-import { useAuthStore } from '@/stores/useAuthStore'
 import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
@@ -18,7 +17,6 @@ import WidgetHost from '@/widgets/WidgetHost.vue'
 import FolderTile from './FolderTile.vue'
 import LinkTile from './LinkTile.vue'
 
-const auth = useAuthStore()
 const drag = useDragStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
@@ -56,7 +54,7 @@ function getPlaceholderStyle(item: GridItem) {
 }
 
 function onTilePointerDown(item: GridItem, e: PointerEvent) {
-  if (!activeGroup.value || !auth.canEdit) return
+  if (!activeGroup.value) return
   if ((e.target as HTMLElement | null)?.closest('[data-delete-badge="true"]')) return
   drag.startPointerDown(e, {
     source: 'desktop',
@@ -135,7 +133,7 @@ function onDeleteInEditMode(itemId: string) {
 
             <!-- 编辑主页模式右上角圆形删除角标 -->
             <button
-              v-if="ui.isEditHomeMode && auth.canEdit"
+              v-if="ui.isEditHomeMode"
               type="button"
               data-delete-badge="true"
               aria-label="删除项目"
@@ -147,9 +145,8 @@ function onDeleteInEditMode(itemId: string) {
           </div>
         </div>
 
-        <!-- 已解锁编辑状态：末尾系统虚拟尾项（复用 AddEntryCard 组件，不落库、右键穿透桌面菜单） -->
+        <!-- 末尾系统虚拟尾项（复用 AddEntryCard 组件，不落库、右键穿透桌面菜单） -->
         <button
-          v-if="auth.canEdit"
           key="__add_tile__"
           type="button"
           class="group col-span-1 row-span-1 flex cursor-pointer flex-col items-center justify-start gap-2 rounded-2xl text-center transition"

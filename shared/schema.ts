@@ -5,7 +5,8 @@ export type GridSize = z.infer<typeof GridSizeSchema>
 
 export const LinkIconConfigSchema = z.object({
   mode: z.enum(['favicon', 'text', 'upload']),
-  src: z.string().max(2048).optional(),
+  // 允许内联 128×128 压缩后的自定义上传图标 Data URL（通常 3~15KB），便于随备份与 WebDAV 迁移
+  src: z.string().max(65536).optional(),
   text: z.string().max(8).optional(),
   bgColor: z.string().max(128).optional(),
   textColor: z.string().max(32).optional(),
@@ -33,7 +34,6 @@ export const FolderItemSchema = z.object({
 })
 export type FolderItem = z.infer<typeof FolderItemSchema>
 
-// 预留轻量小组件槽位，后续需要时直接扩展即可
 export const WidgetItemSchema = z.object({
   id: z.string().min(1).max(64),
   type: z.literal('widget'),
@@ -71,14 +71,29 @@ export const SearchEngineSchema = z.object({
 })
 export type SearchEngine = z.infer<typeof SearchEngineSchema>
 
-export const WallpaperConfigSchema = z.object({
-  mode: z.enum(['bing', 'gradient', 'solid', 'url', 'r2']).default('gradient'),
-  value: z.string().max(2048).default('linear-gradient(135deg, #0f172a 0%, #1e1b4b 48%, #312e81 100%)'),
+export const DEFAULT_WALLPAPER_GRADIENT =
+  'linear-gradient(135deg, #0f172a 0%, #1e1b4b 48%, #312e81 100%)'
+
+const RawWallpaperConfigSchema = z.object({
+  mode: z.enum(['bing', 'gradient', 'solid', 'url', 'local']).default('gradient'),
+  value: z.string().max(2048).default(DEFAULT_WALLPAPER_GRADIENT),
   blur: z.number().min(0).max(40).default(0),
   maskOpacity: z.number().min(0).max(90).default(24),
   bingAutoUpdate: z.boolean().default(true),
 })
-export type WallpaperConfig = z.infer<typeof WallpaperConfigSchema>
+
+// 兼容旧版 r2 壁纸记录：自动平滑降级为默认渐变，避免老缓存解析失败
+export const WallpaperConfigSchema = z.preprocess((input) => {
+  if (input && typeof input === 'object' && 'mode' in input && (input as { mode?: unknown }).mode === 'r2') {
+    return {
+      ...(input as Record<string, unknown>),
+      mode: 'gradient',
+      value: DEFAULT_WALLPAPER_GRADIENT,
+    }
+  }
+  return input
+}, RawWallpaperConfigSchema)
+export type WallpaperConfig = z.infer<typeof RawWallpaperConfigSchema>
 
 export const SettingsSchema = z.object({
   theme: z.enum(['light', 'dark', 'system']).default('dark'),
@@ -137,38 +152,41 @@ export const WorkspacePayloadSchema = z.object({
 })
 export type WorkspacePayload = z.infer<typeof WorkspacePayloadSchema>
 
-export const SyncPushRequestSchema = z.object({
-  baseRevision: z.number().int().min(0),
-  force: z.boolean().optional(),
-  backupLabel: z.string().max(60).optional(),
-  payload: WorkspacePayloadSchema,
+// ===== 分模块备份文件格式（对标 go.itab.link .itabdata） =====
+export const BackupModuleKeySchema = z.enum(['links', 'widgets', 'settings', 'searchEngines'])
+export type BackupModuleKey = z.infer<typeof BackupModuleKeySchema>
+
+export const ItabBackupEnvelopeSchema = z.object({
+  format: z.literal('itabs-backup'),
+  version: z.number().int().min(1).default(1),
+  exportedAt: z.number().int(),
+  modules: z.array(BackupModuleKeySchema).min(1),
+  data: z.object({
+    groups: z.array(NavGroupSchema).min(1).max(30).optional(),
+    settings: SettingsSchema.optional(),
+    searchEngines: z.array(SearchEngineSchema).min(1).max(30).optional(),
+    selectedEngineId: z.string().min(1).max(64).optional(),
+  }),
 })
-export type SyncPushRequest = z.infer<typeof SyncPushRequestSchema>
+export type ItabBackupEnvelope = z.infer<typeof ItabBackupEnvelopeSchema>
 
-export interface WorkspaceResponse {
-  revision: number
-  updatedAt: number
-  payload: WorkspacePayload
-}
+// ===== WebDAV 同步配置（仅本机保存，绝不进入导出备份文件） =====
+export const WebDavConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  endpoint: z.string().max(1024).default(''),
+  username: z.string().max(256).default(''),
+  password: z.string().max(256).default(''),
+  remotePath: z.string().max(512).default('/itabs/workspace.itabdata'),
+  useProxy: z.boolean().default(true),
+  autoSync: z.boolean().default(false),
+  lastSyncAt: z.number().int().nullable().default(null),
+})
+export type WebDavConfig = z.infer<typeof WebDavConfigSchema>
 
-export interface AuthStatusResponse {
-  accessMode: 'public-readonly' | 'private'
-  authenticated: boolean
-  passwordConfigured: boolean
-}
-
-export interface BackupSummary {
+export interface LocalWallpaperMeta {
   id: string
-  label: string
-  revision: number
-  createdAt: number
-}
-
-export interface MediaAssetSummary {
-  id: string
-  kind: 'wallpaper' | 'icon'
-  url: string
-  filename: string | null
+  refUrl: string
+  filename: string
   mimeType: string
   sizeBytes: number
   createdAt: number

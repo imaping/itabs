@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { FolderItem } from '@shared/schema'
-import { useAuthStore } from '@/stores/useAuthStore'
 import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
@@ -12,7 +11,6 @@ const props = defineProps<{
   groupId: string
 }>()
 
-const auth = useAuthStore()
 const drag = useDragStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
@@ -40,38 +38,36 @@ function onContextMenu(e: MouseEvent) {
     },
   ]
 
-  if (auth.canEdit) {
-    menu.push(
-      { label: '—', divider: true },
-      {
-        label: '布局尺寸',
-        layoutRow: {
-          active: props.item.size,
-          options: [
-            { size: '1x1', label: '1×1', action: () => workspace.setItemSize(props.groupId, props.item.id, '1x1') },
-            { size: '2x2', label: '2×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '2x2') },
-          ],
-        },
+  menu.push(
+    { label: '—', divider: true },
+    {
+      label: '布局尺寸',
+      layoutRow: {
+        active: props.item.size,
+        options: [
+          { size: '1x1', label: '1×1', action: () => workspace.setItemSize(props.groupId, props.item.id, '1x1') },
+          { size: '2x2', label: '2×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '2x2') },
+        ],
       },
-      { label: '—', divider: true },
-      {
-        label: ui.isEditHomeMode ? '退出编辑主页' : '编辑主页',
-        icon: 'SlidersHorizontal',
-        action: () => (ui.isEditHomeMode ? ui.exitEditHomeMode() : ui.enterEditHomeMode()),
-      },
-      {
-        label: '释放（拆散为独立图标）',
-        icon: 'Ungroup',
-        action: () => workspace.dissolveFolder(props.groupId, props.item.id),
-      },
-      {
-        label: '删除文件夹',
-        icon: 'Trash2',
-        danger: true,
-        action: () => workspace.deleteItem(props.groupId, props.item.id),
-      },
-    )
-  }
+    },
+    { label: '—', divider: true },
+    {
+      label: ui.isEditHomeMode ? '退出编辑主页' : '编辑主页',
+      icon: 'SlidersHorizontal',
+      action: () => (ui.isEditHomeMode ? ui.exitEditHomeMode() : ui.enterEditHomeMode()),
+    },
+    {
+      label: '释放（拆散为独立图标）',
+      icon: 'Ungroup',
+      action: () => workspace.dissolveFolder(props.groupId, props.item.id),
+    },
+    {
+      label: '删除文件夹',
+      icon: 'Trash2',
+      danger: true,
+      action: () => workspace.deleteItem(props.groupId, props.item.id),
+    },
+  )
 
   ui.openContextMenu(e, menu)
 }

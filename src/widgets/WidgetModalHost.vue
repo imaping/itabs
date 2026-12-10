@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { GridSize, WidgetItem } from '@shared/schema'
-import { useAuthStore } from '@/stores/useAuthStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { getWidget, resolveWidgetConfig } from './registry'
 
-const auth = useAuthStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
 
@@ -85,7 +83,7 @@ function close() {
           :group-id="activeRef.groupId"
           :item="activeWidgetItem"
           :config="resolvedConfig"
-          :can-edit="auth.canEdit"
+          :can-edit="true"
           :update-config="updateConfig"
           :update-title="updateTitle"
           :set-size="setSize"

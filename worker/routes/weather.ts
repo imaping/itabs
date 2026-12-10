@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { WeatherDailyItem, WeatherForecastResponse, WeatherHourlyItem, WeatherLocation } from '@shared/schema'
 import type { AppEnv, WorkerBindings } from '../types'
+import { edgeCacheGetJson, edgeCachePutJson } from '../utils/edgeCache'
 
 const FORECAST_CACHE_TTL_SECONDS = 60 * 20 // 20 分钟
 const GEO_CACHE_TTL_SECONDS = 60 * 60 * 24 // 24 小时
@@ -388,7 +389,7 @@ weatherRoutes.get('/search', async (c) => {
   const qw = getQWeatherConfig(c.env)
   const provider = qw ? 'qw' : 'om'
   const cacheKey = `weather:geo:${provider}:${q.toLowerCase()}`
-  const cached = await c.env.CACHE.get<WeatherLocation[]>(cacheKey, 'json')
+  const cached = await edgeCacheGetJson<WeatherLocation[]>(cacheKey)
   if (cached) {
     c.header('X-Weather-Provider', qw ? 'qweather' : 'open-meteo')
     return c.json({ items: cached })
@@ -429,9 +430,7 @@ weatherRoutes.get('/search', async (c) => {
   }
 
   if (items.length > 0) {
-    await c.env.CACHE.put(cacheKey, JSON.stringify(items), {
-      expirationTtl: GEO_CACHE_TTL_SECONDS,
-    })
+    await edgeCachePutJson(cacheKey, items, GEO_CACHE_TTL_SECONDS)
   }
 
   c.header('X-Weather-Provider', actualProvider)
@@ -476,7 +475,7 @@ weatherRoutes.get('/current', async (c) => {
   const cacheKey = `weather:${provider}:v1:${gridLat}:${gridLon}`
 
   if (!forceRefresh) {
-    const cached = await c.env.CACHE.get<WeatherForecastResponse>(cacheKey, 'json')
+    const cached = await edgeCacheGetJson<WeatherForecastResponse>(cacheKey)
     if (cached) {
       c.header('X-Weather-Provider', cached.provider || (qw ? 'qweather' : 'open-meteo'))
       c.header('X-Weather-Cache', 'HIT')
@@ -508,9 +507,7 @@ weatherRoutes.get('/current', async (c) => {
   }
 
   if (!qweatherFailed) {
-    await c.env.CACHE.put(cacheKey, JSON.stringify(payload), {
-      expirationTtl: FORECAST_CACHE_TTL_SECONDS,
-    })
+    await edgeCachePutJson(cacheKey, payload, FORECAST_CACHE_TTL_SECONDS)
   }
 
   c.header('X-Weather-Provider', payload.provider || 'open-meteo')

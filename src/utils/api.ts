@@ -1,15 +1,29 @@
 import type {
-  AuthStatusResponse,
-  BackupSummary,
   BingWallpaperItem,
-  MediaAssetSummary,
+  ItabBackupEnvelope,
   SiteMetaResult,
-  SyncPushRequest,
   WeatherForecastResponse,
   WeatherLocation,
-  WorkspaceResponse,
   YearHolidaysResponse,
 } from '@shared/schema'
+
+export interface WebDavAuthPayload {
+  endpoint: string
+  username: string
+  password: string
+  remotePath: string
+}
+
+export interface WebDavProxyResponse<T = undefined> {
+  ok: boolean
+  code?: 'INVALID_CONFIG' | 'AUTH_FAILED' | 'NOT_FOUND' | 'NETWORK_ERROR'
+  message?: string
+  error?: string
+  syncedAt?: number
+  etag?: string
+  remoteFileExists?: boolean
+  data?: T
+}
 
 export class ApiError extends Error {
   status: number
@@ -44,40 +58,10 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T
 }
 
+/**
+ * 纯无状态边缘辅助 API（不保存任何用户数据，仅解决跨域与公共内容代理）
+ */
 export const api = {
-  getAuthStatus: () => requestJson<AuthStatusResponse>('/api/auth/status'),
-  login: (password: string) =>
-    requestJson<{ ok: boolean }>('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ password }),
-    }),
-  logout: () =>
-    requestJson<{ ok: boolean }>('/api/auth/logout', {
-      method: 'POST',
-    }),
-
-  getWorkspace: () => requestJson<WorkspaceResponse>('/api/workspace'),
-  pushWorkspace: (body: SyncPushRequest) =>
-    requestJson<{ revision: number; updatedAt: number }>('/api/workspace', {
-      method: 'PUT',
-      body: JSON.stringify(body),
-    }),
-
-  getBackups: () => requestJson<{ backups: BackupSummary[] }>('/api/workspace/backups'),
-  createBackup: (label: string) =>
-    requestJson<{ backup: BackupSummary }>('/api/workspace/backups', {
-      method: 'POST',
-      body: JSON.stringify({ label }),
-    }),
-  restoreBackup: (id: string) =>
-    requestJson<WorkspaceResponse>(`/api/workspace/backups/${encodeURIComponent(id)}/restore`, {
-      method: 'POST',
-    }),
-  deleteBackup: (id: string) =>
-    requestJson<{ ok: boolean }>(`/api/workspace/backups/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }),
-
   fetchSiteMeta: (url: string, refresh = false) =>
     requestJson<SiteMetaResult>(
       `/api/meta/fetch?url=${encodeURIComponent(url)}${refresh ? '&refresh=1' : ''}`,
@@ -89,24 +73,6 @@ export const api = {
     ),
 
   getBingWallpapers: () => requestJson<{ items: BingWallpaperItem[] }>('/api/wallpaper/bing'),
-
-  listMedia: (kind?: 'wallpaper' | 'icon') =>
-    requestJson<{ assets: MediaAssetSummary[] }>(
-      kind ? `/api/media?kind=${encodeURIComponent(kind)}` : '/api/media',
-    ),
-  uploadMedia: (file: File, kind: 'wallpaper' | 'icon') => {
-    const formData = new FormData()
-    formData.append('file', file)
-    formData.append('kind', kind)
-    return requestJson<{ asset: MediaAssetSummary }>('/api/media/upload', {
-      method: 'POST',
-      body: formData,
-    })
-  },
-  deleteMedia: (id: string) =>
-    requestJson<{ ok: boolean }>(`/api/media/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }),
 
   getWeather: (params?: {
     lat?: number
@@ -134,4 +100,23 @@ export const api = {
 
   getYearHolidays: (year: number) =>
     requestJson<YearHolidaysResponse>(`/api/calendar/holidays?year=${year}`),
+
+  // 无状态 WebDAV 转发（不存储用户凭据与备份文件）
+  webdavTest: (payload: WebDavAuthPayload) =>
+    requestJson<WebDavProxyResponse>('/api/webdav/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  webdavPush: (payload: WebDavAuthPayload & { envelope: ItabBackupEnvelope }) =>
+    requestJson<WebDavProxyResponse>('/api/webdav/push', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  webdavPull: (payload: WebDavAuthPayload) =>
+    requestJson<WebDavProxyResponse<ItabBackupEnvelope>>('/api/webdav/pull', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 }

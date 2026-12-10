@@ -1,8 +1,8 @@
 import type { BingWallpaperItem } from '@shared/schema'
-import type { WorkerBindings } from '../types'
+import { edgeCacheGetJson, edgeCachePutJson } from '../utils/edgeCache'
 
-const BING_KV_KEY = 'bing:wallpapers:v1'
-const BING_CACHE_TTL_SECONDS = 60 * 60 * 26 // 26 小时
+const BING_CACHE_KEY = 'bing:wallpapers:v2'
+const BING_CACHE_TTL_SECONDS = 60 * 60 * 6 // 6 小时边缘缓存，零 KV/Cron 依赖
 
 interface BingApiResponse {
   images?: Array<{
@@ -14,7 +14,7 @@ interface BingApiResponse {
   }>
 }
 
-export async function refreshBingWallpapers(env: WorkerBindings): Promise<BingWallpaperItem[]> {
+export async function refreshBingWallpapers(): Promise<BingWallpaperItem[]> {
   const endpoint = 'https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=zh-CN'
   const res = await fetch(endpoint, {
     headers: {
@@ -41,20 +41,18 @@ export async function refreshBingWallpapers(env: WorkerBindings): Promise<BingWa
     })
 
   if (items.length > 0) {
-    await env.CACHE.put(BING_KV_KEY, JSON.stringify(items), {
-      expirationTtl: BING_CACHE_TTL_SECONDS,
-    })
+    await edgeCachePutJson(BING_CACHE_KEY, items, BING_CACHE_TTL_SECONDS)
   }
   return items
 }
 
-export async function getBingWallpapers(env: WorkerBindings): Promise<BingWallpaperItem[]> {
-  const cached = await env.CACHE.get<BingWallpaperItem[]>(BING_KV_KEY, 'json')
+export async function getBingWallpapers(): Promise<BingWallpaperItem[]> {
+  const cached = await edgeCacheGetJson<BingWallpaperItem[]>(BING_CACHE_KEY)
   if (cached && cached.length > 0) {
     return cached
   }
   try {
-    return await refreshBingWallpapers(env)
+    return await refreshBingWallpapers()
   } catch {
     return []
   }

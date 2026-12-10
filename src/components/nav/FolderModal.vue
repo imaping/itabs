@@ -2,13 +2,11 @@
 import { computed, ref, watch } from 'vue'
 import { Plus } from 'lucide-vue-next'
 import type { FolderItem, LinkItem } from '@shared/schema'
-import { useAuthStore } from '@/stores/useAuthStore'
 import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import LinkTile from './LinkTile.vue'
 
-const auth = useAuthStore()
 const drag = useDragStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
@@ -32,7 +30,7 @@ watch(
 )
 
 function commitTitle() {
-  if (!folder.value || !ui.openFolderRef || !auth.canEdit) return
+  if (!folder.value || !ui.openFolderRef) return
   if (titleInput.value.trim() && titleInput.value.trim() !== folder.value.title) {
     workspace.renameFolder(ui.openFolderRef.groupId, folder.value.id, titleInput.value)
   } else {
@@ -41,7 +39,7 @@ function commitTitle() {
 }
 
 function onChildPointerDown(child: LinkItem, e: PointerEvent) {
-  if (!folder.value || !ui.openFolderRef || !auth.canEdit) return
+  if (!folder.value || !ui.openFolderRef) return
   drag.startPointerDown(e, {
     source: 'folder',
     groupId: ui.openFolderRef.groupId,
@@ -65,14 +63,8 @@ function onChildPointerDown(child: LinkItem, e: PointerEvent) {
           v-model="titleInput"
           type="text"
           maxlength="20"
-          :readonly="!auth.canEdit"
-          :title="auth.canEdit ? '点击直接修改文件夹名称，回车或点击外部保存' : folder.title"
-          class="w-full max-w-[300px] rounded-full bg-transparent px-4 py-1.5 text-center text-xl font-semibold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)] outline-none transition"
-          :class="
-            auth.canEdit
-              ? 'cursor-text hover:bg-black/20 focus:bg-black/40 focus:ring-1 focus:ring-white/30'
-              : 'cursor-default'
-          "
+          title="点击直接修改文件夹名称，回车或点击外部保存"
+          class="w-full max-w-[300px] cursor-text rounded-full bg-transparent px-4 py-1.5 text-center text-xl font-semibold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)] outline-none transition hover:bg-black/20 focus:bg-black/40 focus:ring-1 focus:ring-white/30"
           @blur="commitTitle"
           @keydown.enter="($event.target as HTMLInputElement).blur()"
         />
@@ -123,7 +115,6 @@ function onChildPointerDown(child: LinkItem, e: PointerEvent) {
           </div>
 
           <button
-            v-if="auth.canEdit"
             key="__folder_add__"
             type="button"
             class="ui-text-secondary flex flex-col items-center justify-start gap-2 rounded-2xl p-1 text-center transition"
@@ -136,7 +127,7 @@ function onChildPointerDown(child: LinkItem, e: PointerEvent) {
           </button>
         </TransitionGroup>
 
-        <p v-if="auth.canEdit" class="ui-text-muted mt-4 text-center text-[11px]">
+        <p class="ui-text-muted mt-4 text-center text-[11px]">
           拖动图标可排序 · 拖出弹窗外部自动放回桌面 · 点击空白处或 Esc 关闭
         </p>
       </div>

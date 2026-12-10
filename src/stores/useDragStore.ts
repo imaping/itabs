@@ -1,7 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { FolderItem, GridItem, LinkItem, WidgetItem } from '@shared/schema'
-import { useAuthStore } from './useAuthStore'
 import { useUiStore } from './useUiStore'
 import { useWorkspaceStore } from './useWorkspaceStore'
 
@@ -109,8 +108,7 @@ export const useDragStore = defineStore('drag', () => {
       anchorEl: HTMLElement
     },
   ) {
-    const auth = useAuthStore()
-    if (!auth.canEdit || e.button !== 0) return
+    if (e.button !== 0) return
 
     const rect = opts.anchorEl.getBoundingClientRect()
     pending = {

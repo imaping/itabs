@@ -9,8 +9,6 @@
     "preview": "vite preview",
     "deploy": "vite build && wrangler deploy",
     "typecheck": "vue-tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.worker.json",
-    "db:migrate:local": "wrangler d1 migrations apply itabs-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply itabs-db --remote",
     "cf-typegen": "wrangler types"
   },
   "dependencies": {

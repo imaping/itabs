@@ -11,6 +11,7 @@ import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { api } from '@/utils/api'
 import { clearIconStatus } from '@/utils/iconCache'
+import { compressIconFileToDataUrl } from '@/utils/localMedia'
 
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
@@ -260,17 +261,17 @@ async function fetchMeta(options?: { silent?: boolean; refresh?: boolean }) {
 async function uploadIconFile(file: File) {
   uploadingIcon.value = true
   try {
-    const { asset } = await api.uploadMedia(file, 'icon')
-    clearIconStatus(asset.url)
+    const dataUrl = await compressIconFileToDataUrl(file, 128)
+    clearIconStatus(dataUrl)
     userPickedMode.value = true
-    form.uploadedSrc = asset.url
+    form.uploadedSrc = dataUrl
     form.selected = 'upload'
     if (!userPickedColor.value) {
       form.bgColor = 'transparent'
     }
-    ui.notify('自定义图标已上传至 R2', 'success')
+    ui.notify('自定义图标已压缩并保存到本地（可随备份迁移）', 'success')
   } catch (err) {
-    ui.notify(err instanceof Error ? err.message : '图标上传失败', 'error')
+    ui.notify(err instanceof Error ? err.message : '图标处理失败', 'error')
   } finally {
     uploadingIcon.value = false
   }

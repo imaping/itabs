@@ -9,7 +9,6 @@ import {
   GRID_SIZE_META,
 } from '@shared/grid'
 import type { GridSize, WidgetItem } from '@shared/schema'
-import { useAuthStore } from '@/stores/useAuthStore'
 import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
@@ -21,7 +20,6 @@ const props = defineProps<{
   groupId: string
 }>()
 
-const auth = useAuthStore()
 const drag = useDragStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
@@ -53,7 +51,7 @@ function createActionContext(): WidgetActionContext<Record<string, unknown>> {
     groupId: props.groupId,
     item: props.item,
     config: resolvedConfig.value,
-    canEdit: auth.canEdit,
+    canEdit: true,
     openModal: () => {
       if (definition.value?.modalComponent) {
         ui.openWidgetModal(props.groupId, props.item.id)
@@ -114,51 +112,49 @@ function onContextMenu(e: MouseEvent) {
     }
   }
 
-  if (auth.canEdit) {
-    const supportedSizes = def?.supportedSizes ?? (['1x1', '2x1', '1x2', '2x2', '4x2'] as const)
-    if (supportedSizes.length > 1) {
-      if (items.length > 0) items.push({ label: '—', divider: true })
-      items.push({
-        label: '布局尺寸',
-        layoutRow: {
-          active: props.item.size,
-          options: supportedSizes.map((size) => ({
-            size,
-            label: GRID_SIZE_META[size].shortLabel,
-            action: () => workspace.setItemSize(props.groupId, props.item.id, size),
-          })),
-        },
-      })
-    }
-
-    const otherGroups = workspace.groups.filter((g) => g.id !== props.groupId)
-    if (otherGroups.length > 0) {
-      if (items.length > 0) items.push({ label: '—', divider: true })
-      for (const g of otherGroups.slice(0, 4)) {
-        items.push({
-          label: `移到「${g.name}」`,
-          icon: 'ArrowRightLeft',
-          action: () => workspace.moveItemToGroup(props.groupId, props.item.id, g.id),
-        })
-      }
-    }
-
+  const supportedSizes = def?.supportedSizes ?? (['1x1', '2x1', '1x2', '2x2', '4x2'] as const)
+  if (supportedSizes.length > 1) {
     if (items.length > 0) items.push({ label: '—', divider: true })
-
     items.push({
-      label: ui.isEditHomeMode ? '退出编辑主页' : '编辑主页',
-      icon: 'SlidersHorizontal',
-      action: () => (ui.isEditHomeMode ? ui.exitEditHomeMode() : ui.enterEditHomeMode()),
+      label: '布局尺寸',
+      layoutRow: {
+        active: props.item.size,
+        options: supportedSizes.map((size) => ({
+          size,
+          label: GRID_SIZE_META[size].shortLabel,
+          action: () => workspace.setItemSize(props.groupId, props.item.id, size),
+        })),
+      },
     })
+  }
 
-    if (def?.deletable !== false) {
+  const otherGroups = workspace.groups.filter((g) => g.id !== props.groupId)
+  if (otherGroups.length > 0) {
+    if (items.length > 0) items.push({ label: '—', divider: true })
+    for (const g of otherGroups.slice(0, 4)) {
       items.push({
-        label: '删除组件',
-        icon: 'Trash2',
-        danger: true,
-        action: () => workspace.deleteItem(props.groupId, props.item.id),
+        label: `移到「${g.name}」`,
+        icon: 'ArrowRightLeft',
+        action: () => workspace.moveItemToGroup(props.groupId, props.item.id, g.id),
       })
     }
+  }
+
+  if (items.length > 0) items.push({ label: '—', divider: true })
+
+  items.push({
+    label: ui.isEditHomeMode ? '退出编辑主页' : '编辑主页',
+    icon: 'SlidersHorizontal',
+    action: () => (ui.isEditHomeMode ? ui.exitEditHomeMode() : ui.enterEditHomeMode()),
+  })
+
+  if (def?.deletable !== false) {
+    items.push({
+      label: '删除组件',
+      icon: 'Trash2',
+      danger: true,
+      action: () => workspace.deleteItem(props.groupId, props.item.id),
+    })
   }
 
   if (items.length > 0) {
@@ -193,7 +189,7 @@ function onContextMenu(e: MouseEvent) {
         :item="item"
         :size="item.size"
         :config="resolvedConfig"
-        :can-edit="auth.canEdit"
+        :can-edit="true"
         :card-height="cardHeight"
         :card-radius="cardRadius"
       />

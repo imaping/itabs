@@ -4,28 +4,34 @@ import { findBrandByUrl } from '@shared/brands'
 import { buildIconProxyUrl, isManagedIconUrl } from '@shared/icon'
 import { createDefaultWorkspace, DEFAULT_SETTINGS } from '@shared/presets'
 import {
+  DEFAULT_WALLPAPER_GRADIENT,
+  ItabBackupEnvelopeSchema,
   WorkspacePayloadSchema,
+  type BackupModuleKey,
   type FolderItem,
   type GridSize,
+  type ItabBackupEnvelope,
   type LinkItem,
   type NavGroup,
   type SearchEngine,
   type Settings,
+  type WebDavConfig,
   type WidgetItem,
   type WorkspacePayload,
 } from '@shared/schema'
-import { api, ApiError } from '@/utils/api'
 import { clearIconStatusByPrefix } from '@/utils/iconCache'
+import type { SyncRuntimeStatus } from '@/utils/sync/types'
+import { loadWebDavConfig, saveWebDavConfig, webDavSyncAdapter } from '@/utils/sync/webdav'
 import { createWidgetItem, isSizeSupportedByWidget } from '@/widgets/registry'
-import { useAuthStore } from './useAuthStore'
 import { useUiStore } from './useUiStore'
 
 const STORAGE_KEY = 'itabs_workspace_cache_v1'
 const REVISION_KEY = 'itabs_workspace_revision_v1'
+const UPDATED_AT_KEY = 'itabs_workspace_updated_at_v1'
 
-export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'conflict' | 'error'
+export type BackupModuleSelection = Record<BackupModuleKey, boolean>
 
-function loadCachedWorkspace(): WorkspacePayload {
+function loadLocalWorkspace(): WorkspacePayload {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return createDefaultWorkspace()
@@ -36,14 +42,42 @@ function loadCachedWorkspace(): WorkspacePayload {
   }
 }
 
-export const useWorkspaceStore = defineStore('workspace', () => {
-  const payload = ref<WorkspacePayload>(loadCachedWorkspace())
-  const revision = ref<number>(Number(localStorage.getItem(REVISION_KEY) || 0))
-  const updatedAt = ref<number>(Date.now())
-  const syncStatus = ref<SyncStatus>('idle')
-  const lastError = ref<string>('')
+/**
+ * 深拷贝纯 JSON 数据并彻底剥离 Vue 3 响应式 Proxy（原生 structuredClone 无法克隆 Proxy 对象）
+ */
+function clonePlain<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
 
-  let pushTimer: number | null = null
+function sanitizeSettingsForPortableExport(settings: Settings): Settings {
+  const cloned = clonePlain(settings)
+  // 本机 IndexedDB 壁纸仅保存于当前浏览器，不随导出/同步文件迁移
+  if (cloned.wallpaper.mode === 'local') {
+    cloned.wallpaper.mode = 'gradient'
+    cloned.wallpaper.value = DEFAULT_WALLPAPER_GRADIENT
+  }
+  return cloned
+}
+
+export const useWorkspaceStore = defineStore('workspace', () => {
+  const payload = ref<WorkspacePayload>(loadLocalWorkspace())
+  const localRevision = ref<number>(Number(localStorage.getItem(REVISION_KEY) || 1))
+  const updatedAt = ref<number>(Number(localStorage.getItem(UPDATED_AT_KEY) || Date.now()))
+  const webDavConfig = ref<WebDavConfig>(loadWebDavConfig())
+  const syncStatus = ref<SyncRuntimeStatus>(
+    webDavConfig.value.enabled
+      ? webDavConfig.value.lastSyncAt
+        ? 'synced'
+        : 'ready'
+      : 'local-only',
+  )
+  const lastSyncError = ref<string>('')
+
+  let syncDebounceTimer: number | null = null
+
+  const isWebDavActive = computed(
+    () => webDavConfig.value.enabled && Boolean(webDavConfig.value.endpoint.trim()),
+  )
 
   const groups = computed(() => payload.value.groups)
   const settings = computed(() => payload.value.settings)
@@ -58,11 +92,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   })
 
   function persistLocal() {
+    const now = Date.now()
+    updatedAt.value = now
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload.value))
-      localStorage.setItem(REVISION_KEY, String(revision.value))
+      localStorage.setItem(REVISION_KEY, String(localRevision.value))
+      localStorage.setItem(UPDATED_AT_KEY, String(now))
     } catch {
-      // 忽略配额限制异常
+      useUiStore().notify('浏览器本地存储空间不足，请导出备份后清理多余数据', 'error', 4000)
     }
   }
 
@@ -74,130 +111,134 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  function requireEditable(): boolean {
-    const auth = useAuthStore()
-    const ui = useUiStore()
-    if (!auth.canEdit) {
-      ui.notify('当前为只读浏览模式，请先输入管理密码解锁编辑', 'info')
-      ui.showAuthModal = true
-      return false
-    }
-    return true
-  }
-
-  async function pullFromCloud(silent = true) {
-    try {
-      const res = await api.getWorkspace()
-      payload.value = res.payload
-      revision.value = res.revision
-      updatedAt.value = res.updatedAt
-      syncStatus.value = 'synced'
-      lastError.value = ''
-      persistLocal()
-      ensureActiveGroupValid()
-      if (!silent) {
-        useUiStore().notify('已从云端拉取最新数据', 'success')
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        return
-      }
-      if (!silent) {
-        useUiStore().notify(err instanceof Error ? err.message : '拉取云端数据失败', 'error')
-      }
+  function clearAutoSyncTimer() {
+    if (syncDebounceTimer !== null) {
+      window.clearTimeout(syncDebounceTimer)
+      syncDebounceTimer = null
     }
   }
 
-  async function pushNow(options?: { force?: boolean; backupLabel?: string; silent?: boolean }) {
-    const auth = useAuthStore()
-    if (!auth.canEdit) return
-
-    if (pushTimer !== null) {
-      window.clearTimeout(pushTimer)
-      pushTimer = null
-    }
-
-    syncStatus.value = 'syncing'
-    try {
-      const res = await api.pushWorkspace({
-        baseRevision: revision.value,
-        force: options?.force,
-        backupLabel: options?.backupLabel,
-        payload: payload.value,
-      })
-      revision.value = res.revision
-      updatedAt.value = res.updatedAt
-      syncStatus.value = 'synced'
-      lastError.value = ''
-      persistLocal()
-      if (!options?.silent) {
-        useUiStore().notify('已同步至 Cloudflare D1 云端', 'success')
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        syncStatus.value = 'conflict'
-        lastError.value = err.message
-        useUiStore().notify('云端已有更新版本，请在设置-备份与同步中处理冲突', 'error', 4200)
-      } else {
-        syncStatus.value = 'error'
-        lastError.value = err instanceof Error ? err.message : '云同步失败'
-        if (!options?.silent) {
-          useUiStore().notify(lastError.value, 'error')
-        }
-      }
-    }
-  }
-
-  function scheduleSync(backupLabel?: string) {
+  /**
+   * 统一本地提交入口：立即落盘 localStorage，并在启用自动同步时触发防抖上传（2s 防抖，避免触发坚果云等频控）
+   */
+  function commitLocalChange(options?: { skipAutoSync?: boolean }) {
+    localRevision.value += 1
     persistLocal()
-    const auth = useAuthStore()
-    if (!auth.canEdit) return
 
-    if (pushTimer !== null) {
-      window.clearTimeout(pushTimer)
+    if (
+      !options?.skipAutoSync &&
+      webDavConfig.value.enabled &&
+      webDavConfig.value.autoSync &&
+      webDavConfig.value.endpoint.trim() &&
+      webDavSyncAdapter.isReady
+    ) {
+      clearAutoSyncTimer()
+      syncDebounceTimer = window.setTimeout(() => {
+        syncDebounceTimer = null
+        void pushToWebDav(true)
+      }, 2000)
     }
-    pushTimer = window.setTimeout(() => {
-      void pushNow({ backupLabel, silent: true })
-    }, 1000)
+  }
+
+  // ===== WebDAV 同步配置与操作 =====
+  function updateWebDavConfig(patch: Partial<WebDavConfig>) {
+    webDavConfig.value = saveWebDavConfig({
+      ...webDavConfig.value,
+      ...patch,
+    })
+    if (!webDavConfig.value.enabled) {
+      clearAutoSyncTimer()
+      syncStatus.value = 'local-only'
+      lastSyncError.value = ''
+    } else if (syncStatus.value === 'local-only') {
+      syncStatus.value = webDavConfig.value.lastSyncAt ? 'synced' : 'ready'
+    }
+  }
+
+  async function testWebDavConnection() {
+    const res = await webDavSyncAdapter.testConnection(webDavConfig.value)
+    if (res.ok) {
+      lastSyncError.value = ''
+      if (webDavConfig.value.enabled && syncStatus.value === 'error') {
+        syncStatus.value = webDavConfig.value.lastSyncAt ? 'synced' : 'ready'
+      }
+      useUiStore().notify(res.message, 'success', 3200)
+    } else {
+      lastSyncError.value = res.message
+      useUiStore().notify(res.message, 'error', 4200)
+    }
+    return res
+  }
+
+  async function pushToWebDav(silent = false) {
+    clearAutoSyncTimer()
+    const envelope = buildBackupEnvelope(['links', 'widgets', 'settings', 'searchEngines'])
+    syncStatus.value = 'syncing'
+    const res = await webDavSyncAdapter.push(webDavConfig.value, envelope)
+    if (res.ok) {
+      syncStatus.value = 'synced'
+      lastSyncError.value = ''
+      updateWebDavConfig({ enabled: true, lastSyncAt: res.syncedAt ?? Date.now() })
+      if (!silent) useUiStore().notify(res.message, 'success')
+    } else {
+      syncStatus.value = 'error'
+      lastSyncError.value = res.message
+      if (!silent) useUiStore().notify(res.message, 'error', 4200)
+    }
+    return res
+  }
+
+  async function pullFromWebDav() {
+    clearAutoSyncTimer()
+    syncStatus.value = 'syncing'
+    const res = await webDavSyncAdapter.pull(webDavConfig.value)
+    if (res.ok && res.data) {
+      importBackupData(res.data, { skipAutoSync: true, silent: true })
+      syncStatus.value = 'synced'
+      lastSyncError.value = ''
+      updateWebDavConfig({ enabled: true, lastSyncAt: res.syncedAt ?? Date.now() })
+      useUiStore().notify(res.message, 'success')
+    } else {
+      syncStatus.value = 'error'
+      lastSyncError.value = res.message
+      useUiStore().notify(res.message, 'error', 4200)
+    }
+    return res
   }
 
   // ===== 分组操作 =====
   function addGroup(name: string, icon: string) {
-    if (!requireEditable()) return
     const id = `group-${crypto.randomUUID().slice(0, 8)}`
     payload.value.groups.push({ id, name: name.trim() || '新分组', icon, items: [] })
     useUiStore().setActiveGroup(id)
-    scheduleSync()
+    commitLocalChange()
   }
 
   function updateGroup(groupId: string, patch: { name?: string; icon?: string }) {
-    if (!requireEditable()) return
     const target = payload.value.groups.find((g) => g.id === groupId)
     if (!target) return
     if (patch.name !== undefined) target.name = patch.name.trim() || target.name
     if (patch.icon !== undefined) target.icon = patch.icon
-    scheduleSync()
+    commitLocalChange()
   }
 
   function deleteGroup(groupId: string) {
-    if (!requireEditable()) return
     if (payload.value.groups.length <= 1) {
       useUiStore().notify('至少需要保留一个分组', 'error')
       return
     }
     payload.value.groups = payload.value.groups.filter((g) => g.id !== groupId)
     ensureActiveGroupValid()
-    scheduleSync('删除分组前变更')
+    commitLocalChange()
   }
 
   function reorderGroups(fromIndex: number, toIndex: number) {
-    if (!requireEditable()) return
     if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return
     const list = payload.value.groups
     if (fromIndex >= list.length || toIndex >= list.length) return
     const [moved] = list.splice(fromIndex, 1)
     list.splice(toIndex, 0, moved)
-    scheduleSync()
+    commitLocalChange()
   }
 
   // ===== 网址图标与文件夹操作 =====
@@ -206,7 +247,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   function addLink(groupId: string, linkData: Omit<LinkItem, 'id' | 'type'>, folderId?: string) {
-    if (!requireEditable()) return
     const group = findGroup(groupId)
     if (!group) return
 
@@ -220,17 +260,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       const folder = group.items.find((i): i is FolderItem => i.id === folderId && i.type === 'folder')
       if (folder) {
         folder.children.push(newLink)
-        scheduleSync()
+        commitLocalChange()
         return
       }
     }
 
     group.items.push(newLink)
-    scheduleSync()
+    commitLocalChange()
   }
 
   function updateLink(groupId: string, linkId: string, updated: LinkItem, folderId?: string) {
-    if (!requireEditable()) return
     const group = findGroup(groupId)
     if (!group) return
 
@@ -243,10 +282,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       const idx = group.items.findIndex((i) => i.id === linkId)
       if (idx !== -1) group.items[idx] = { ...updated, type: 'link' }
     }
-    scheduleSync()
+    commitLocalChange()
   }
 
-  // 拖拽过程中实时重排（静默更新内存，松手时统一 commitSync）
+  // 拖拽过程中实时重排（静默更新内存，松手时统一 commitDragSync）
   function reorderItemsLive(groupId: string, draggedId: string, targetId: string): boolean {
     if (draggedId === targetId) return false
     const group = findGroup(groupId)
@@ -299,7 +338,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   function dissolveFolder(groupId: string, folderId: string) {
-    if (!requireEditable()) return
     const group = findGroup(groupId)
     if (!group) return
     const idx = group.items.findIndex((i) => i.id === folderId)
@@ -312,16 +350,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (useUiStore().openFolderRef?.folderId === folderId) {
       useUiStore().closeFolder()
     }
-    scheduleSync()
+    commitLocalChange()
     useUiStore().notify(`已释放文件夹「${target.title}」`, 'success')
   }
 
   function commitDragSync() {
-    scheduleSync()
+    commitLocalChange()
   }
 
   function deleteItem(groupId: string, itemId: string, folderId?: string) {
-    if (!requireEditable()) return
     const group = findGroup(groupId)
     if (!group) return
 
@@ -333,11 +370,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     } else {
       group.items = group.items.filter((i) => i.id !== itemId)
     }
-    scheduleSync()
+    commitLocalChange()
   }
 
   function setItemSize(groupId: string, itemId: string, size: GridSize) {
-    if (!requireEditable()) return
     const group = findGroup(groupId)
     if (!group) return
     const item = group.items.find((i) => i.id === itemId)
@@ -350,7 +386,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     } else {
       item.size = size
     }
-    scheduleSync()
+    commitLocalChange()
   }
 
   // ===== 小组件操作 =====
@@ -359,7 +395,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     widgetId: string,
     options?: { size?: GridSize; title?: string; config?: Record<string, unknown> },
   ): WidgetItem | null {
-    if (!requireEditable()) return null
     const group = findGroup(groupId)
     if (!group) return null
     const widget = createWidgetItem(widgetId, options)
@@ -368,30 +403,27 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       return null
     }
     group.items.push(widget)
-    scheduleSync()
+    commitLocalChange()
     return widget
   }
 
   function updateWidgetConfig(groupId: string, itemId: string, config: Record<string, unknown>) {
-    if (!requireEditable()) return
     const group = findGroup(groupId)
     const widget = group?.items.find((i): i is WidgetItem => i.id === itemId && i.type === 'widget')
     if (!widget) return
     widget.config = { ...config }
-    scheduleSync()
+    commitLocalChange()
   }
 
   function updateWidgetTitle(groupId: string, itemId: string, title: string) {
-    if (!requireEditable()) return
     const group = findGroup(groupId)
     const widget = group?.items.find((i): i is WidgetItem => i.id === itemId && i.type === 'widget')
     if (!widget) return
     widget.title = title.trim().slice(0, 60) || widget.title
-    scheduleSync()
+    commitLocalChange()
   }
 
   function createFolder(groupId: string, title = '新文件夹', initialLinks: LinkItem[] = []) {
-    if (!requireEditable()) return
     const group = findGroup(groupId)
     if (!group) return
     const folder: FolderItem = {
@@ -402,21 +434,20 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       children: initialLinks,
     }
     group.items.push(folder)
-    scheduleSync()
+    commitLocalChange()
     return folder
   }
 
   function renameFolder(groupId: string, folderId: string, title: string) {
-    if (!requireEditable()) return
     const group = findGroup(groupId)
     const folder = group?.items.find((i): i is FolderItem => i.id === folderId && i.type === 'folder')
     if (!folder) return
     folder.title = title.trim() || '文件夹'
-    scheduleSync()
+    commitLocalChange()
   }
 
   function moveItemToGroup(fromGroupId: string, itemId: string, toGroupId: string) {
-    if (!requireEditable() || fromGroupId === toGroupId) return
+    if (fromGroupId === toGroupId) return
     const fromGroup = findGroup(fromGroupId)
     const toGroup = findGroup(toGroupId)
     if (!fromGroup || !toGroup) return
@@ -425,12 +456,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (idx === -1) return
     const [item] = fromGroup.items.splice(idx, 1)
     toGroup.items.push(item)
-    scheduleSync()
+    commitLocalChange()
     useUiStore().notify(`已移动到「${toGroup.name}」`, 'success')
   }
 
   function reorderItems(groupId: string, draggedId: string, targetId: string) {
-    if (!requireEditable() || draggedId === targetId) return
+    if (draggedId === targetId) return
     const group = findGroup(groupId)
     if (!group) return
 
@@ -440,7 +471,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
     const [moved] = group.items.splice(fromIdx, 1)
     group.items.splice(toIdx, 0, moved)
-    scheduleSync()
+    commitLocalChange()
   }
 
   /**
@@ -449,7 +480,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
    * - 图标拖到另一个图标中心 -> 自动合并创建新文件夹（返回新文件夹）
    */
   function mergeIntoFolder(groupId: string, draggedId: string, targetId: string, silent = false): FolderItem | null {
-    if (!requireEditable() || draggedId === targetId) return null
+    if (draggedId === targetId) return null
     const group = findGroup(groupId)
     if (!group) return null
 
@@ -464,7 +495,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (target.type === 'folder') {
       group.items.splice(draggedIdx, 1)
       target.children.push({ ...dragged, size: '1x1' })
-      scheduleSync()
+      commitLocalChange()
       if (!silent) useUiStore().notify(`已移入「${target.title}」`, 'success', 1400)
       return target
     }
@@ -483,7 +514,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       group.items[targetIdx] = folder
       const removeIdx = group.items.findIndex((i) => i.id === draggedId)
       if (removeIdx !== -1) group.items.splice(removeIdx, 1)
-      scheduleSync()
+      commitLocalChange()
       if (!silent) useUiStore().notify('已合并为文件夹', 'success', 1400)
       return folder
     }
@@ -491,7 +522,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   function extractFromFolder(groupId: string, folderId: string, linkId: string, silent = false): LinkItem | null {
-    if (!requireEditable()) return null
     const group = findGroup(groupId)
     const folder = group?.items.find((i): i is FolderItem => i.id === folderId && i.type === 'folder')
     if (!group || !folder) return null
@@ -502,14 +532,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     group.items.push(link)
     normalizeFolderAfterRemoval(group, folderId)
     if (!silent) {
-      scheduleSync()
+      commitLocalChange()
       useUiStore().notify('已移出到桌面', 'success', 1400)
     }
     return link
   }
 
   function reorderFolderChildren(groupId: string, folderId: string, draggedId: string, targetId: string) {
-    if (!requireEditable() || draggedId === targetId) return
+    if (draggedId === targetId) return
     const group = findGroup(groupId)
     const folder = group?.items.find((i): i is FolderItem => i.id === folderId && i.type === 'folder')
     if (!folder) return
@@ -520,14 +550,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
     const [moved] = folder.children.splice(fromIdx, 1)
     folder.children.splice(toIdx, 0, moved)
-    scheduleSync()
+    commitLocalChange()
   }
 
   // ===== 搜索引擎与设置 =====
   function selectSearchEngine(engineId: string) {
     payload.value.selectedEngineId = engineId
-    persistLocal()
-    if (useAuthStore().canEdit) scheduleSync()
+    commitLocalChange()
   }
 
   function cycleSearchEngine() {
@@ -539,7 +568,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   function toggleSearchEngine(engineId: string) {
-    if (!requireEditable()) return
     const target = payload.value.searchEngines.find((e) => e.id === engineId)
     if (!target) return
     if (target.enabled && enabledEngines.value.length <= 1) {
@@ -550,52 +578,40 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (!target.enabled && payload.value.selectedEngineId === engineId) {
       payload.value.selectedEngineId = enabledEngines.value[0]?.id || payload.value.searchEngines[0].id
     }
-    scheduleSync()
+    commitLocalChange()
   }
 
   function addCustomSearchEngine(engine: Omit<SearchEngine, 'id'>) {
-    if (!requireEditable()) return
     const id = `engine-${crypto.randomUUID().slice(0, 8)}`
     payload.value.searchEngines.push({ ...engine, id, enabled: true })
     payload.value.selectedEngineId = id
-    scheduleSync()
+    commitLocalChange()
   }
 
   function deleteSearchEngine(engineId: string) {
-    if (!requireEditable()) return
     if (payload.value.searchEngines.length <= 1) return
     payload.value.searchEngines = payload.value.searchEngines.filter((e) => e.id !== engineId)
     if (payload.value.selectedEngineId === engineId) {
       payload.value.selectedEngineId = enabledEngines.value[0]?.id || payload.value.searchEngines[0].id
     }
-    scheduleSync()
+    commitLocalChange()
   }
 
-  function updateSettings(mutator: (draft: Settings) => void, allowReadonlyPreview = false) {
-    if (!allowReadonlyPreview && !requireEditable()) return
+  function updateSettings(mutator: (draft: Settings) => void) {
     mutator(payload.value.settings)
-    if (useAuthStore().canEdit) {
-      scheduleSync()
-    } else {
-      persistLocal()
-    }
+    commitLocalChange()
   }
 
   function toggleLayoutMode() {
     payload.value.settings.layoutMode =
       payload.value.settings.layoutMode === 'grid' ? 'minimal' : 'grid'
-    if (useAuthStore().canEdit) {
-      scheduleSync()
-    } else {
-      persistLocal()
-    }
+    commitLocalChange()
   }
 
   function importBookmarkGroups(
     importedGroups: Array<{ name: string; links: LinkItem[] }>,
     mode: 'new-groups' | 'folders-in-current',
   ) {
-    if (!requireEditable()) return
     const ui = useUiStore()
 
     if (mode === 'new-groups') {
@@ -620,45 +636,205 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       }
     }
 
-    scheduleSync('浏览器书签导入')
+    commitLocalChange()
     ui.notify(`成功导入 ${importedGroups.reduce((sum, g) => sum + g.links.length, 0)} 条书签`, 'success')
   }
 
-  function replacePayloadFromImport(raw: unknown) {
-    if (!requireEditable()) return false
-    const parsed = WorkspacePayloadSchema.safeParse(raw)
-    if (!parsed.success) {
-      useUiStore().notify('备份文件格式不合法，导入失败', 'error')
-      return false
+  // ===== 分模块导出 / 导入备份（对标 go.itab.link .itabdata） =====
+  function buildBackupEnvelope(modules: BackupModuleKey[]): ItabBackupEnvelope {
+    const selected = new Set<BackupModuleKey>(modules)
+    const includeLinks = selected.has('links')
+    const includeWidgets = selected.has('widgets')
+
+    const data: ItabBackupEnvelope['data'] = {}
+
+    if (includeLinks || includeWidgets) {
+      data.groups = payload.value.groups.map((g) => ({
+        ...g,
+        items: clonePlain(
+          g.items.filter((item) => {
+            if (item.type === 'widget') return includeWidgets
+            return includeLinks
+          }),
+        ),
+      }))
     }
-    payload.value = parsed.data
-    ensureActiveGroupValid()
-    void pushNow({ backupLabel: '本地 JSON 导入', silent: false })
-    return true
+
+    if (selected.has('settings')) {
+      data.settings = sanitizeSettingsForPortableExport(payload.value.settings)
+    }
+
+    if (selected.has('searchEngines')) {
+      data.searchEngines = clonePlain(payload.value.searchEngines)
+      data.selectedEngineId = payload.value.selectedEngineId
+    }
+
+    return {
+      format: 'itabs-backup',
+      version: 1,
+      exportedAt: Date.now(),
+      modules: Array.from(selected),
+      data,
+    }
   }
 
-  function applyRestoredWorkspace(res: { revision: number; updatedAt: number; payload: WorkspacePayload }) {
-    payload.value = res.payload
-    revision.value = res.revision
-    updatedAt.value = res.updatedAt
-    syncStatus.value = 'synced'
-    persistLocal()
-    ensureActiveGroupValid()
+  function mergeImportedGroups(
+    importedGroups: NavGroup[],
+    includeLinks: boolean,
+    includeWidgets: boolean,
+  ) {
+    if (includeLinks && includeWidgets) {
+      payload.value.groups = clonePlain(importedGroups)
+      return
+    }
+
+    if (includeLinks && !includeWidgets) {
+      // 仅恢复网站与文件夹：保留现有各分组中的小组件（如倒数日、天气、日历）
+      const existingWidgetsByGroup = new Map<string, WidgetItem[]>()
+      const orphanWidgets: WidgetItem[] = []
+      const importedGroupIds = new Set(importedGroups.map((g) => g.id))
+
+      for (const g of payload.value.groups) {
+        const widgets = g.items.filter((i): i is WidgetItem => i.type === 'widget')
+        if (widgets.length === 0) continue
+        if (importedGroupIds.has(g.id)) {
+          existingWidgetsByGroup.set(g.id, clonePlain(widgets))
+        } else {
+          orphanWidgets.push(...clonePlain(widgets))
+        }
+      }
+
+      payload.value.groups = importedGroups.map((g, idx) => {
+        const linkItems = g.items.filter((i) => i.type !== 'widget')
+        const keptWidgets = existingWidgetsByGroup.get(g.id) ?? []
+        const extraWidgets = idx === 0 ? orphanWidgets : []
+        return {
+          ...g,
+          items: clonePlain([...extraWidgets, ...keptWidgets, ...linkItems]),
+        }
+      })
+      return
+    }
+
+    if (!includeLinks && includeWidgets) {
+      // 仅恢复小组件数据：保留现有网站与文件夹，更新/合入小组件
+      const importedWidgetsByGroup = new Map<string, WidgetItem[]>()
+      const fallbackWidgets: WidgetItem[] = []
+      const currentGroupIds = new Set(payload.value.groups.map((g) => g.id))
+
+      for (const g of importedGroups) {
+        const widgets = g.items.filter((i): i is WidgetItem => i.type === 'widget')
+        if (widgets.length === 0) continue
+        if (currentGroupIds.has(g.id)) {
+          importedWidgetsByGroup.set(g.id, clonePlain(widgets))
+        } else {
+          fallbackWidgets.push(...clonePlain(widgets))
+        }
+      }
+
+      payload.value.groups = payload.value.groups.map((g, idx) => {
+        const nonWidgets = g.items.filter((i) => i.type !== 'widget')
+        const newWidgets = importedWidgetsByGroup.get(g.id)
+        const existingWidgets = g.items.filter((i): i is WidgetItem => i.type === 'widget')
+        const targetWidgets = newWidgets ?? existingWidgets
+        const extra = idx === 0 ? fallbackWidgets : []
+        return {
+          ...g,
+          items: clonePlain([...extra, ...targetWidgets, ...nonWidgets]),
+        }
+      })
+    }
   }
 
+  function importBackupData(raw: unknown, options?: { skipAutoSync?: boolean; silent?: boolean }): boolean {
+    const ui = useUiStore()
+
+    // 1. 新版分模块 .itabdata 备份格式
+    const envelopeParsed = ItabBackupEnvelopeSchema.safeParse(raw)
+    if (envelopeParsed.success) {
+      const env = envelopeParsed.data
+      const modules = new Set<BackupModuleKey>(env.modules)
+      const appliedLabels: string[] = []
+
+      if (env.data.groups && (modules.has('links') || modules.has('widgets'))) {
+        mergeImportedGroups(env.data.groups, modules.has('links'), modules.has('widgets'))
+        if (modules.has('links')) appliedLabels.push('网站图标')
+        if (modules.has('widgets')) appliedLabels.push('小组件数据')
+      }
+
+      if (env.data.settings && modules.has('settings')) {
+        const nextSettings = clonePlain(env.data.settings)
+        // 若导入配置指向本机私有壁纸，保留当前壁纸避免跨设备黑屏
+        if (nextSettings.wallpaper.mode === 'local') {
+          nextSettings.wallpaper = clonePlain(payload.value.settings.wallpaper)
+        }
+        payload.value.settings = nextSettings
+        appliedLabels.push('外观设置')
+      }
+
+      if (env.data.searchEngines && modules.has('searchEngines')) {
+        payload.value.searchEngines = clonePlain(env.data.searchEngines)
+        const candidateId = env.data.selectedEngineId
+        if (candidateId && payload.value.searchEngines.some((e) => e.id === candidateId)) {
+          payload.value.selectedEngineId = candidateId
+        } else {
+          payload.value.selectedEngineId = payload.value.searchEngines[0].id
+        }
+        appliedLabels.push('搜索引擎')
+      }
+
+      ensureActiveGroupValid()
+      commitLocalChange({ skipAutoSync: options?.skipAutoSync })
+      if (!options?.silent) {
+        ui.notify(
+          appliedLabels.length > 0 ? `已成功恢复：${appliedLabels.join('、')}` : '备份数据已恢复',
+          'success',
+        )
+      }
+      return true
+    }
+
+    // 2. 向后兼容旧版全量 WorkspacePayload JSON 备份
+    const legacyParsed = WorkspacePayloadSchema.safeParse(raw)
+    if (legacyParsed.success) {
+      const next = legacyParsed.data
+      if (next.settings.wallpaper.mode === 'local') {
+        next.settings.wallpaper = clonePlain(payload.value.settings.wallpaper)
+      }
+      payload.value = next
+      ensureActiveGroupValid()
+      commitLocalChange({ skipAutoSync: options?.skipAutoSync })
+      if (!options?.silent) {
+        ui.notify('已成功导入备份数据', 'success')
+      }
+      return true
+    }
+
+    if (!options?.silent) {
+      ui.notify('备份文件格式不合法，导入失败', 'error')
+    }
+    return false
+  }
+
+  // ===== 拆分重置（对标 go.itab.link） =====
   function resetSettingsOnly() {
-    if (!requireEditable()) return
-    payload.value.settings = structuredClone(DEFAULT_SETTINGS)
-    scheduleSync('重置外观设置')
-    useUiStore().notify('外观设置已恢复默认', 'success')
+    payload.value.settings = clonePlain(DEFAULT_SETTINGS)
+    commitLocalChange()
+    useUiStore().notify('外观与偏好设置已恢复默认（图标与小组件已保留）', 'success')
+  }
+
+  function resetIconsAndGroups() {
+    const defaults = createDefaultWorkspace()
+    payload.value.groups = defaults.groups
+    ensureActiveGroupValid()
+    commitLocalChange()
+    useUiStore().notify('分组、图标与小组件已恢复默认（外观设置已保留）', 'success')
   }
 
   /**
-   * 一键将当前工作区中的纯色文字图标与旧版外链图标统一升级为服务端托管图标（R2 + Edge 缓存）
+   * 一键将当前工作区中的纯色文字图标与旧版外链图标统一升级为边缘代理高清官网图标
    */
   function upgradeTextIconsToFavicon() {
-    if (!requireEditable()) return
-
     let updatedCount = 0
     const upgradeLink = (link: LinkItem) => {
       if (link.icon.mode === 'upload') return
@@ -693,10 +869,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     clearIconStatusByPrefix('/api/icon')
 
     if (updatedCount > 0) {
-      scheduleSync('统一托管官网图标')
-      useUiStore().notify(`已将 ${updatedCount} 个网址图标统一升级为云端托管`, 'success')
+      commitLocalChange()
+      useUiStore().notify(`已将 ${updatedCount} 个网址图标升级为高清官网图标`, 'success')
     } else {
-      useUiStore().notify('所有网址图标均已统一托管，无需更新', 'info')
+      useUiStore().notify('所有网址图标均已是最优状态，无需更新', 'info')
     }
   }
 
@@ -737,17 +913,21 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   return {
     payload,
-    revision,
+    localRevision,
     updatedAt,
+    webDavConfig,
     syncStatus,
-    lastError,
+    lastSyncError,
+    isWebDavActive,
     groups,
     settings,
     searchEngines,
     enabledEngines,
     currentEngine,
-    pullFromCloud,
-    pushNow,
+    updateWebDavConfig,
+    testWebDavConnection,
+    pushToWebDav,
+    pullFromWebDav,
     addGroup,
     updateGroup,
     deleteGroup,
@@ -778,9 +958,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     updateSettings,
     toggleLayoutMode,
     importBookmarkGroups,
-    replacePayloadFromImport,
-    applyRestoredWorkspace,
+    buildBackupEnvelope,
+    importBackupData,
     resetSettingsOnly,
+    resetIconsAndGroups,
     upgradeTextIconsToFavicon,
     getAllLinksFlat,
   }

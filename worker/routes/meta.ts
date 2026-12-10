@@ -2,8 +2,8 @@ import { Hono } from 'hono'
 import { findBrandByHostname } from '@shared/brands'
 import { buildIconProxyUrl } from '@shared/icon'
 import type { SiteMetaResult } from '@shared/schema'
-import { requireAuth } from '../middleware/auth'
 import type { AppEnv } from '../types'
+import { edgeCacheGetJson, edgeCachePutJson } from '../utils/edgeCache'
 import {
   MAX_HTML_BYTES,
   extractDescription,
@@ -13,13 +13,13 @@ import {
   readLimitedText,
   safeFetch,
 } from '../utils/site'
-import { purgeIconEdgeCache, resolveAndCacheIcon } from './icon'
+import { purgeIconEdgeCache, putIconEdgeCache, resolveSiteIcon } from './icon'
 
 const META_CACHE_TTL_SECONDS = 60 * 60 * 24 * 7 // 7 天
 
 export const metaRoutes = new Hono<AppEnv>()
 
-metaRoutes.get('/fetch', requireAuth, async (c) => {
+metaRoutes.get('/fetch', async (c) => {
   const rawUrl = c.req.query('url')?.trim()
   if (!rawUrl) {
     return c.json({ error: '缺少 url 参数' }, 400)
@@ -31,10 +31,10 @@ metaRoutes.get('/fetch', requireAuth, async (c) => {
   }
 
   const wantRefresh = c.req.query('refresh') === '1'
-  const cacheKey = `meta:v3:${targetUrl.origin}${targetUrl.pathname}`
+  const cacheKey = `meta:v4:${targetUrl.origin}${targetUrl.pathname}`
 
   if (!wantRefresh) {
-    const cached = await c.env.CACHE.get<SiteMetaResult>(cacheKey, 'json')
+    const cached = await edgeCacheGetJson<SiteMetaResult>(cacheKey)
     if (cached) {
       return c.json(cached)
     }
@@ -73,8 +73,8 @@ metaRoutes.get('/fetch', requireAuth, async (c) => {
     }
   }
 
-  // 同步预热品牌矢量图标或目标站高清图标到 R2
-  const iconResult = await resolveAndCacheIcon(c.env, targetUrl, {
+  // 同步预热品牌矢量图标或目标站高清图标到 Edge Cache
+  const iconResult = await resolveSiteIcon(targetUrl, {
     htmlCandidates: htmlCandidates.length > 0 ? htmlCandidates : undefined,
     refresh: wantRefresh,
   })
@@ -83,13 +83,22 @@ metaRoutes.get('/fetch', requireAuth, async (c) => {
     await purgeIconEdgeCache(c.req.url, iconResult.cacheHash)
   }
 
+  if (iconResult.asset) {
+    await putIconEdgeCache(
+      c.req.url,
+      iconResult.cacheHash,
+      iconResult.asset,
+      iconResult.fromCache === 'brand' ? 'BRAND' : 'ORIGIN',
+    )
+  }
+
   const proxyFavicon = iconResult.asset
     ? buildIconProxyUrl(targetUrl.origin, wantRefresh ? { version: Date.now() } : undefined)
     : undefined
 
-  // 仅当实际命中了品牌矢量图（或命中 R2 中该品牌已缓存图标）时返回品牌推荐底色，其余默认白底
+  // 仅当实际命中了品牌矢量图时返回品牌推荐底色，其余默认白底
   const recommendedBgColor =
-    iconResult.asset && brand && (iconResult.fromCache === 'brand' || iconResult.fromCache === 'r2')
+    iconResult.asset && brand && iconResult.fromCache === 'brand'
       ? brand.bgColor
       : iconResult.asset
         ? '#ffffff'
@@ -103,9 +112,7 @@ metaRoutes.get('/fetch', requireAuth, async (c) => {
     bgColor: recommendedBgColor,
   }
 
-  await c.env.CACHE.put(cacheKey, JSON.stringify(result), {
-    expirationTtl: META_CACHE_TTL_SECONDS,
-  })
+  await edgeCachePutJson(cacheKey, result, META_CACHE_TTL_SECONDS)
 
   return c.json(result)
 })

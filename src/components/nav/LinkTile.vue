@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import { computeGridMetrics, getTileVisualHeight, getTileVisualRadius, getTileVisualWidth } from '@shared/grid'
 import type { LinkItem } from '@shared/schema'
-import { useAuthStore } from '@/stores/useAuthStore'
 import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
@@ -14,7 +13,6 @@ const props = defineProps<{
   folderId?: string
 }>()
 
-const auth = useAuthStore()
 const drag = useDragStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
@@ -70,68 +68,66 @@ function onContextMenu(e: MouseEvent) {
     },
   ]
 
-  if (auth.canEdit) {
-    if (!props.folderId) {
-      items.push(
-        { label: '—', divider: true },
-        {
-          label: '布局尺寸',
-          layoutRow: {
-            active: props.item.size,
-            options: [
-              { size: '1x1', label: '1×1', action: () => workspace.setItemSize(props.groupId, props.item.id, '1x1') },
-              { size: '2x1', label: '2×1', action: () => workspace.setItemSize(props.groupId, props.item.id, '2x1') },
-              { size: '1x2', label: '1×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '1x2') },
-              { size: '2x2', label: '2×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '2x2') },
-              { size: '4x2', label: '4×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '4x2') },
-            ],
-          },
-        },
-      )
-    } else {
-      items.push({
-        label: '移出到桌面',
-        icon: 'FolderOutput',
-        action: () => workspace.extractFromFolder(props.groupId, props.folderId!, props.item.id),
-      })
-    }
-
-    const otherGroups = workspace.groups.filter((g) => g.id !== props.groupId)
-    if (!props.folderId && otherGroups.length > 0) {
-      items.push({ label: '—', divider: true })
-      for (const g of otherGroups.slice(0, 4)) {
-        items.push({
-          label: `移到「${g.name}」`,
-          icon: 'ArrowRightLeft',
-          action: () => workspace.moveItemToGroup(props.groupId, props.item.id, g.id),
-        })
-      }
-    }
-
+  if (!props.folderId) {
     items.push(
       { label: '—', divider: true },
       {
-        label: '编辑图标',
-        icon: 'Pencil',
-        action: () => ui.openEditLinkModal(props.groupId, props.item, props.folderId),
+        label: '布局尺寸',
+        layoutRow: {
+          active: props.item.size,
+          options: [
+            { size: '1x1', label: '1×1', action: () => workspace.setItemSize(props.groupId, props.item.id, '1x1') },
+            { size: '2x1', label: '2×1', action: () => workspace.setItemSize(props.groupId, props.item.id, '2x1') },
+            { size: '1x2', label: '1×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '1x2') },
+            { size: '2x2', label: '2×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '2x2') },
+            { size: '4x2', label: '4×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '4x2') },
+          ],
+        },
       },
     )
-
-    if (!props.folderId) {
-      items.push({
-        label: ui.isEditHomeMode ? '退出编辑主页' : '编辑主页',
-        icon: 'SlidersHorizontal',
-        action: () => (ui.isEditHomeMode ? ui.exitEditHomeMode() : ui.enterEditHomeMode()),
-      })
-    }
-
+  } else {
     items.push({
-      label: '删除',
-      icon: 'Trash2',
-      danger: true,
-      action: () => workspace.deleteItem(props.groupId, props.item.id, props.folderId),
+      label: '移出到桌面',
+      icon: 'FolderOutput',
+      action: () => workspace.extractFromFolder(props.groupId, props.folderId!, props.item.id),
     })
   }
+
+  const otherGroups = workspace.groups.filter((g) => g.id !== props.groupId)
+  if (!props.folderId && otherGroups.length > 0) {
+    items.push({ label: '—', divider: true })
+    for (const g of otherGroups.slice(0, 4)) {
+      items.push({
+        label: `移到「${g.name}」`,
+        icon: 'ArrowRightLeft',
+        action: () => workspace.moveItemToGroup(props.groupId, props.item.id, g.id),
+      })
+    }
+  }
+
+  items.push(
+    { label: '—', divider: true },
+    {
+      label: '编辑图标',
+      icon: 'Pencil',
+      action: () => ui.openEditLinkModal(props.groupId, props.item, props.folderId),
+    },
+  )
+
+  if (!props.folderId) {
+    items.push({
+      label: ui.isEditHomeMode ? '退出编辑主页' : '编辑主页',
+      icon: 'SlidersHorizontal',
+      action: () => (ui.isEditHomeMode ? ui.exitEditHomeMode() : ui.enterEditHomeMode()),
+    })
+  }
+
+  items.push({
+    label: '删除',
+    icon: 'Trash2',
+    danger: true,
+    action: () => workspace.deleteItem(props.groupId, props.item.id, props.folderId),
+  })
 
   ui.openContextMenu(e, items)
 }
