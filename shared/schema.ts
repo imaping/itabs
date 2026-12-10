@@ -75,10 +75,10 @@ export const DEFAULT_WALLPAPER_GRADIENT =
   'linear-gradient(135deg, #0f172a 0%, #1e1b4b 48%, #312e81 100%)'
 
 const RawWallpaperConfigSchema = z.object({
-  mode: z.enum(['bing', 'gradient', 'solid', 'url', 'local']).default('gradient'),
-  value: z.string().max(2048).default(DEFAULT_WALLPAPER_GRADIENT),
+  mode: z.enum(['bing', 'gradient', 'solid', 'url', 'local']).default('bing'),
+  value: z.string().max(2048).default(''),
   blur: z.number().min(0).max(40).default(0),
-  maskOpacity: z.number().min(0).max(90).default(24),
+  maskOpacity: z.number().min(0).max(90).default(18),
   bingAutoUpdate: z.boolean().default(true),
 })
 
@@ -125,7 +125,7 @@ const IconConfigSchema = z.preprocess((input) => {
 }, RawIconConfigSchema)
 
 export const SettingsSchema = z.object({
-  theme: z.enum(['light', 'dark', 'system']).default('dark'),
+  theme: z.enum(['light', 'dark', 'system']).default('light'),
   accentColor: z.string().max(32).default('#6366f1'),
   layoutMode: z.enum(['grid', 'minimal']).default('grid'),
   showFooterQuote: z.boolean().default(true),

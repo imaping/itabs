@@ -181,7 +181,7 @@ export const SITE_CATALOG: CatalogSite[] = [
 ]
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'dark',
+  theme: 'light',
   accentColor: '#6366f1',
   layoutMode: 'grid',
   showFooterQuote: true,
@@ -228,10 +228,10 @@ export const DEFAULT_SETTINGS: Settings = {
     openInNewTab: true,
   },
   wallpaper: {
-    mode: 'gradient',
-    value: PRESET_GRADIENTS[0].value,
+    mode: 'bing',
+    value: '',
     blur: 0,
-    maskOpacity: 24,
+    maskOpacity: 18,
     bingAutoUpdate: true,
   },
 }

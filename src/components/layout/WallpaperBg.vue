@@ -17,10 +17,23 @@ async function ensureDailyBing() {
     dailyBingUrl.value = wallpaper.value.value
     return
   }
+  if (dailyBingUrl.value && wallpaper.value.value === dailyBingUrl.value) {
+    return
+  }
   try {
     const res = await api.getBingWallpapers()
-    if (res.items[0]?.url) {
-      dailyBingUrl.value = res.items[0].url
+    const nextUrl = res.items[0]?.url
+    if (nextUrl) {
+      dailyBingUrl.value = nextUrl
+      if (
+        wallpaper.value.mode === 'bing' &&
+        wallpaper.value.bingAutoUpdate &&
+        wallpaper.value.value !== nextUrl
+      ) {
+        workspace.updateSettings((s) => {
+          s.wallpaper.value = nextUrl
+        })
+      }
     }
   } catch {
     // 保留已有壁纸或渐变兜底
