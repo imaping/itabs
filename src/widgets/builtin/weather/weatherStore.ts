@@ -1,6 +1,8 @@
 import { reactive } from 'vue'
 import type { WeatherForecastResponse, WeatherLocation } from '@shared/schema'
 import { api } from '@/utils/api'
+import { isExtensionRuntime } from '@/utils/extension'
+import { extensionApi } from '@/utils/extensionApi'
 
 export interface WeatherWidgetConfig extends Record<string, unknown> {
   location?: WeatherLocation
@@ -140,6 +142,26 @@ function writeLocalCache(key: string, data: WeatherForecastResponse) {
   } catch {
     // 忽略配额错误
   }
+}
+
+/**
+ * 清空全部天气缓存（切换数据源 / 更换和风天气 Key 后调用）
+ */
+export function resetWeatherCache(): void {
+  try {
+    const keys: string[] = []
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i)
+      if (key && key.startsWith(CACHE_PREFIX)) keys.push(key)
+    }
+    for (const key of keys) localStorage.removeItem(key)
+  } catch {
+    // 忽略清理异常
+  }
+
+  for (const key of Object.keys(storeState)) delete storeState[key]
+  inflightMap.clear()
+  if (isExtensionRuntime()) extensionApi.clearWeatherCache()
 }
 
 export function ensureWeatherEntry(location?: WeatherLocation): WeatherCacheEntry {

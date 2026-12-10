@@ -143,6 +143,7 @@ itabs 是一个「打开浏览器新标签页就是你自己那张桌面」的�
 
 - **接管新标签页**：打开新标签页即进入 itabs，`chrome://` / `edge://` 等内置页也能快速跳转。
 - **免服务端直连**：必应每日壁纸、搜索联想、Open-Meteo / 和风天气、节假日数据、站点元信息与 WebDAV 同步均无 CORS 限制。
+- **自带天气 Key**：扩展默认使用免 Key 的 Open-Meteo；在「个人设置 → 天气」填入自己的和风天气 `API Key`（与可选 `API Host`）即可优先使用和风数据，Key 只存在本机 `localStorage`，不写进备份文件、也不会上传任何服务器。
 - **本地图标缓存**：品牌矢量库 → 站点 HTML 探测 → 浏览器原生 `_favicon` → IndexedDB 30 天持久缓存，二次打开零等待。
 - **一键收藏**：工具栏弹窗收藏当前页 / 选中链接，或网页右键「收藏到 itabs」，与已打开的新标签页实时同步。
 - **原生书签导入**：按需申请可选 `bookmarks` 权限，无需导出 HTML。
@@ -203,6 +204,8 @@ pnpm dev:ext
 
 - **Chrome / Edge**：打开 `chrome://extensions`（或 `edge://extensions`）→ 开启右上角「开发者模式」→「加载已解压的扩展程序」→ 选择 `dist-extension/chrome`。
 - **Firefox**：打开 `about:debugging#/runtime/this-firefox` →「临时载入附加组件」→ 选择 `dist-extension/firefox/manifest.json`。
+
+> 扩展运行时不经过任何后端，因此和风天气 Key 只能在扩展自己的「个人设置 → 天气」中填写（由用户自己提供）；Web 版的 Key 则只存在于部署方的服务端环境变量，两者互不影响。
 
 ### 发布到 Edge 加载项商店
 
@@ -333,7 +336,7 @@ Web 版依赖 `/api` 无状态代理（图标、天气、联想、WebDAV 等）�
 <details>
 <summary><b>天气城市不对，怎么改？</b></summary>
 
-点击天气小组件打开详情弹窗，搜索城市并保存即可；Web 版与扩展版都支持全球城市搜索。默认使用免费免 Key 的 Open-Meteo，配置和风天气后会优先使用和风数据。
+点击天气小组件打开详情弹窗，搜索城市并保存即可；Web 版与扩展版都支持全球城市搜索。默认使用免费免 Key 的 Open-Meteo；Web 版在部署时配置服务端 `QWEATHER_KEY`、扩展版在「个人设置 → 天气」填入自己的 Key 后，会优先使用和风数据（失败自动回退 Open-Meteo）。
 </details>
 
 <details>

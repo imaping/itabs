@@ -1,5 +1,6 @@
 import { findBrandByHostname } from '@shared/brands'
 import { buildIconProxyUrl } from '@shared/icon'
+import { fetchQWeatherCityLookup, fetchQWeatherForecast } from '@shared/qweather'
 import { extractDescription, extractFaviconCandidates, extractTitle } from '@shared/siteMeta'
 import type {
   BingWallpaperItem,
@@ -12,6 +13,7 @@ import type {
   YearHolidaysResponse,
 } from '@shared/schema'
 import { invalidateExtensionIconCache, resolveExtensionIconSrc } from './extensionIcon'
+import { getActiveQWeatherConfig } from './qweatherSettings'
 
 const BING_STORAGE_KEY = 'itabs_ext_bing_wallpapers_v1'
 const BING_TTL_MS = 1000 * 60 * 60 * 6 // 6 小时
@@ -19,6 +21,7 @@ const HOLIDAY_STORAGE_PREFIX = 'itabs_ext_holidays_v1:'
 const HOLIDAY_TTL_MS = 1000 * 60 * 60 * 24 * 7 // 7 天
 const SUGGEST_TTL_MS = 1000 * 60 * 10 // 10 分钟
 const WEATHER_TTL_MS = 1000 * 60 * 20 // 20 分钟
+const QWEATHER_FAIL_COOLDOWN_MS = 1000 * 60 * 5 // 和风失败后 5 分钟内直接用 Open-Meteo，避免反复等待
 const MAX_HTML_BYTES = 64 * 1024
 
 const FALLBACK_LOCATION: WeatherLocation = {
@@ -37,6 +40,7 @@ interface TtlCacheEntry<T> {
 
 const suggestCache = new Map<string, TtlCacheEntry<string[]>>()
 const weatherCache = new Map<string, TtlCacheEntry<WeatherForecastResponse>>()
+let qweatherCooldownUntil = 0
 
 async function fetchWithTimeout(
   url: string,
@@ -409,9 +413,10 @@ export const extensionApi = {
         }
       : FALLBACK_LOCATION
 
+    const qwConfig = getActiveQWeatherConfig()
     const gridLat = (Math.round(location.latitude * 20) / 20).toFixed(2)
     const gridLon = (Math.round(location.longitude * 20) / 20).toFixed(2)
-    const cacheKey = `${gridLat}:${gridLon}`
+    const cacheKey = `${qwConfig ? 'qw' : 'om'}:${gridLat}:${gridLon}`
 
     if (!params?.refresh) {
       const cached = weatherCache.get(cacheKey)
@@ -426,6 +431,16 @@ export const extensionApi = {
           },
         }
       }
+    }
+
+    if (qwConfig && Date.now() > qweatherCooldownUntil) {
+      const qwResult = await fetchQWeatherForecast(location, qwConfig)
+      if (qwResult) {
+        weatherCache.set(cacheKey, { value: qwResult, expiresAt: Date.now() + WEATHER_TTL_MS })
+        return qwResult
+      }
+      // Key 错误 / 配额用尽 / 网络异常：短时间直接走 Open-Meteo
+      qweatherCooldownUntil = Date.now() + QWEATHER_FAIL_COOLDOWN_MS
     }
 
     const forecastUrl =
@@ -483,9 +498,24 @@ export const extensionApi = {
     return result
   },
 
+  /** 清空内存中的天气缓存（用户切换数据源后调用） */
+  clearWeatherCache(): void {
+    weatherCache.clear()
+    qweatherCooldownUntil = 0
+  },
+
   async searchWeatherCity(q: string): Promise<{ items: WeatherLocation[] }> {
     const clean = q.trim()
     if (!clean || clean.length > 60) return { items: [] }
+
+    const qwConfig = getActiveQWeatherConfig()
+    if (qwConfig && Date.now() > qweatherCooldownUntil) {
+      const qwItems = await fetchQWeatherCityLookup(clean, qwConfig)
+      if (qwItems.length > 0) {
+        return { items: qwItems }
+      }
+      qweatherCooldownUntil = Date.now() + QWEATHER_FAIL_COOLDOWN_MS
+    }
 
     const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}&count=8&language=zh&format=json`
     const data = await fetchJson<OpenMeteoGeoResult>(url, 4000)

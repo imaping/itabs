@@ -5,6 +5,7 @@ import {
   Clock,
   Cloud,
   CloudDownload,
+  CloudSun,
   CloudUpload,
   Download,
   HardDrive,
@@ -25,11 +26,18 @@ import {
   Upload,
 } from 'lucide-vue-next'
 import { ACCENT_COLORS, CLOCK_FONTS } from '@shared/presets'
+import { fetchQWeatherCityLookup, resolveQWeatherConfig } from '@shared/qweather'
 import type { BackupModuleKey } from '@shared/schema'
 import SearchEngineIcon from '@/components/layout/SearchEngineIcon.vue'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { isExtensionRuntime } from '@/utils/extension'
+import {
+  clearQWeatherUserConfig,
+  readQWeatherUserForm,
+  saveQWeatherUserConfig,
+} from '@/utils/qweatherSettings'
+import { resetWeatherCache } from '@/widgets/builtin/weather/weatherStore'
 
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
@@ -40,6 +48,50 @@ const newEngine = reactive({
   urlTemplate: '',
   shortLabel: '',
 })
+
+// 和风天气（仅扩展模式生效；Web 版由服务端环境变量控制）
+const qweatherForm = reactive(readQWeatherUserForm())
+const showQWeatherKey = ref(false)
+const qweatherChecking = ref(false)
+const qweatherEnabled = computed(() => Boolean(qweatherForm.key.trim()))
+
+async function checkQWeatherConnection() {
+  const config = resolveQWeatherConfig(qweatherForm.key, qweatherForm.host)
+  if (!config) {
+    ui.notify('请先填写和风天气 API Key', 'error')
+    return
+  }
+  qweatherChecking.value = true
+  try {
+    const items = await fetchQWeatherCityLookup('北京', config)
+    if (items.length > 0) {
+      ui.notify('连接成功，和风天气接口可用', 'success')
+    } else {
+      ui.notify('连接失败，请检查和风天气 Key、API Host 或套餐额度', 'error')
+    }
+  } finally {
+    qweatherChecking.value = false
+  }
+}
+
+function saveQWeatherConfig() {
+  const saved = saveQWeatherUserConfig(qweatherForm)
+  qweatherForm.key = saved.key
+  qweatherForm.host = saved.host
+  resetWeatherCache()
+  ui.notify(
+    saved.key ? '已保存和风天气配置，天气将优先使用和风数据' : '未填写 Key，天气继续使用免费 Open-Meteo',
+    'success',
+  )
+}
+
+function clearQWeatherConfig() {
+  clearQWeatherUserConfig()
+  qweatherForm.key = ''
+  qweatherForm.host = ''
+  resetWeatherCache()
+  ui.notify('已清除和风天气配置，天气回退 Open-Meteo', 'success')
+}
 
 const exportModules = reactive<Record<BackupModuleKey, boolean>>({
   links: true,
@@ -89,6 +141,12 @@ watch(
       webdavForm.useProxy = workspace.webDavConfig.useProxy
       webdavForm.autoSync = workspace.webDavConfig.autoSync
     }
+    if (open && tab === 'weather') {
+      // 每次打开均重新读取本机配置，避免多标签页/其他入口修改后状态陈旧
+      const saved = readQWeatherUserForm()
+      qweatherForm.key = saved.key
+      qweatherForm.host = saved.host
+    }
   },
 )
 
@@ -99,6 +157,7 @@ const tabs = [
   { id: 'icon', label: '图标', icon: LayoutGrid },
   { id: 'clock', label: '时钟', icon: Clock },
   { id: 'search', label: '搜索', icon: Search },
+  { id: 'weather', label: '天气', icon: CloudSun },
   { id: 'sync', label: '备份', icon: Cloud },
 ]
 
@@ -964,6 +1023,117 @@ function formatTime(ts: number): string {
                   class="ui-input w-full rounded-xl px-2.5 py-1.5"
                 />
               </section>
+            </template>
+
+            <!-- 天气数据源与和风天气 -->
+            <template v-else-if="ui.settingsTab === 'weather'">
+              <section class="ui-surface space-y-2 rounded-2xl p-4">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <CloudSun class="h-4 w-4 shrink-0" style="color: var(--accent-color)" />
+                    <div class="ui-text font-medium">天气数据源</div>
+                  </div>
+                  <span
+                    class="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                    :class="
+                      isExt && qweatherEnabled
+                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                        : 'bg-slate-500/15 text-slate-500 dark:text-slate-300'
+                    "
+                  >
+                    {{ isExt ? (qweatherEnabled ? '和风天气' : 'Open-Meteo') : '由服务端决定' }}
+                  </span>
+                </div>
+                <p class="ui-text-muted text-[11px] leading-relaxed">
+                  {{
+                    isExt
+                      ? '扩展默认使用免费、免 Key 的 Open-Meteo。填入自己的和风天气 API Key 后会优先请求和风接口，请求失败时自动回退 Open-Meteo。'
+                      : '网页版的天气由部署方的 Cloudflare Worker 统一请求，数据源取决于服务端是否配置 QWEATHER_KEY 环境变量；浏览器端不需要也不能填写 Key。'
+                  }}
+                </p>
+              </section>
+
+              <template v-if="isExt">
+                <section class="ui-surface space-y-3 rounded-2xl p-4">
+                  <div class="ui-text font-medium">和风天气 API Key</div>
+
+                  <label class="block space-y-1.5">
+                    <div class="ui-text-secondary flex items-center justify-between gap-2">
+                      <span>API Key</span>
+                      <span class="ui-text-muted text-[10px]">{{ qweatherEnabled ? '已填写' : '未填写' }}</span>
+                    </div>
+                    <div class="flex gap-2">
+                      <input
+                        v-model="qweatherForm.key"
+                        :type="showQWeatherKey ? 'text' : 'password'"
+                        placeholder="和风天气控制台 → 项目管理 → API KEY"
+                        class="ui-input w-full rounded-xl px-3 py-2"
+                        autocomplete="off"
+                        spellcheck="false"
+                      />
+                      <button
+                        type="button"
+                        class="ui-btn-secondary shrink-0 rounded-xl px-3 py-2"
+                        @click="showQWeatherKey = !showQWeatherKey"
+                      >
+                        {{ showQWeatherKey ? '隐藏' : '显示' }}
+                      </button>
+                    </div>
+                  </label>
+
+                  <label class="block space-y-1.5">
+                    <div class="ui-text-secondary">API Host（可选）</div>
+                    <input
+                      v-model="qweatherForm.host"
+                      type="text"
+                      placeholder="如 n84wcxcjh2.re.qweatherapi.com，留空使用 devapi.qweather.com"
+                      class="ui-input w-full rounded-xl px-3 py-2"
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                  </label>
+
+                  <div class="flex items-center gap-2">
+                    <button
+                      type="button"
+                      class="ui-btn-accent flex items-center gap-1.5 rounded-xl px-3 py-2 font-medium"
+                      @click="saveQWeatherConfig"
+                    >
+                      <Save class="h-3.5 w-3.5" />
+                      保存
+                    </button>
+                    <button
+                      type="button"
+                      class="ui-btn-secondary flex items-center gap-1.5 rounded-xl px-3 py-2 font-medium disabled:opacity-60"
+                      :disabled="qweatherChecking"
+                      @click="checkQWeatherConnection"
+                    >
+                      <Loader2 v-if="qweatherChecking" class="h-3.5 w-3.5 animate-spin" />
+                      <CloudSun v-else class="h-3.5 w-3.5" />
+                      检测连接
+                    </button>
+                    <button
+                      type="button"
+                      class="ui-btn-secondary flex items-center gap-1.5 rounded-xl px-3 py-2 font-medium"
+                      @click="clearQWeatherConfig"
+                    >
+                      <Trash2 class="h-3.5 w-3.5" />
+                      清除
+                    </button>
+                  </div>
+
+                  <p class="ui-text-muted text-[11px] leading-relaxed">
+                    Key 只保存在本机浏览器（localStorage），不会写入备份文件，也不会发送给任何开发者服务器；天气请求由扩展直接发往和风天气接口。
+                  </p>
+                </section>
+
+                <section class="ui-surface space-y-2 rounded-2xl p-4">
+                  <div class="ui-text font-medium">如何获取</div>
+                  <p class="ui-text-muted text-[11px] leading-relaxed">
+                    登录 console.qweather.com，在「项目管理」创建项目后复制 API KEY 与 API Host 填入上方即可；不填写也可以完整使用天气功能。
+                  </p>
+                </section>
+              </template>
             </template>
 
             <!-- 备份与恢复 + WebDAV 同步预留 -->
