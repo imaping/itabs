@@ -226,6 +226,7 @@ export const DEFAULT_SETTINGS: Settings = {
     labelSize: 12,
     maxWidth: 1350,
     openInNewTab: true,
+    autoSort: true,
   },
   wallpaper: {
     mode: 'bing',

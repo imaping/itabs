@@ -128,6 +128,12 @@ function onDesktopContextMenu(e: MouseEvent) {
       icon: 'SlidersHorizontal',
       action: () => (ui.isEditHomeMode ? ui.exitEditHomeMode() : ui.enterEditHomeMode()),
     },
+    {
+      // 复刻 go.itab.link：自动整理（紧凑排布） / 自由布局（保留自定义坐标）互切
+      label: workspace.isFreeLayout ? '自动整理' : '自由布局',
+      icon: workspace.isFreeLayout ? 'Lock' : 'LockOpen',
+      action: () => workspace.toggleAutoSort(),
+    },
     { label: '—', divider: true },
     {
       label: '全局快搜书签',

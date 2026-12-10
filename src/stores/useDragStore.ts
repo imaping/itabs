@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { isAddIconItem } from '@shared/builtinLinks'
+import { buildOccupancy, computeGridPlacements, getItemSpan } from '@shared/grid'
 import type { FolderItem, GridItem, LinkItem, WidgetItem } from '@shared/schema'
 import { useUiStore } from './useUiStore'
 import { useWorkspaceStore } from './useWorkspaceStore'
@@ -172,6 +173,7 @@ export const useDragStore = defineStore('drag', () => {
     pending = null
     document.body.style.userSelect = 'none'
     document.body.style.cursor = 'grabbing'
+    gridPaddingCache = new WeakMap()
   }
 
   function performDesktopReorder(targetId: string) {
@@ -212,6 +214,77 @@ export const useDragStore = defineStore('drag', () => {
     return bestId
   }
 
+  // 网格容器的内边距缓存（拖动期间只读一次 computedStyle，避免高频重排）
+  let gridPaddingCache = new WeakMap<
+    HTMLElement,
+    { left: number; right: number; top: number }
+  >()
+
+  function getGridPadding(gridEl: HTMLElement) {
+    const cached = gridPaddingCache.get(gridEl)
+    if (cached) return cached
+    const style = window.getComputedStyle(gridEl)
+    const padding = {
+      left: Number.parseFloat(style.paddingLeft) || 0,
+      right: Number.parseFloat(style.paddingRight) || 0,
+      top: Number.parseFloat(style.paddingTop) || 0,
+    }
+    gridPaddingCache.set(gridEl, padding)
+    return padding
+  }
+
+  /**
+   * 自由布局（sparse）：按拖拽残影左上角命中的网格轨道写入坐标
+   * - 占位格与鼠标下方残影重合，不受抓取偏移影响
+   * - 只允许落在空闲格（含自身原占位），目标被占用时保持原位置
+   * - 与 go.itab.link 一致：图标贴合格线并可留出空格，不做自动让位
+   */
+  function applyFreePlacement() {
+    const active = session.value
+    if (!active) return
+    const gridEl = document.querySelector<HTMLElement>(
+      `[data-drag-grid="true"][data-drag-grid-group="${active.groupId}"]`,
+    )
+    if (!gridEl || gridEl.dataset.gridMode !== 'sparse') return
+
+    const cellW = Number(gridEl.dataset.gridCellW || 0)
+    const cellH = Number(gridEl.dataset.gridCellH || 0)
+    const gapX = Number(gridEl.dataset.gridGapX || 0)
+    const gapY = Number(gridEl.dataset.gridGapY || 0)
+    const columns = Number(gridEl.dataset.gridColumns || 0)
+    if (!cellW || !cellH || !columns) return
+
+    const workspace = useWorkspaceStore()
+    const group = workspace.groups.find((g) => g.id === active.groupId)
+    if (!group) return
+
+    const rect = gridEl.getBoundingClientRect()
+    const padding = getGridPadding(gridEl)
+    const strideX = cellW + gapX
+    const strideY = cellH + gapY
+    // 网格轨道实际起点：内容盒左边界 + justify-content: center 的居中偏移
+    const innerWidth = Math.max(0, gridEl.clientWidth - padding.left - padding.right)
+    const trackWidth = columns * cellW + Math.max(0, columns - 1) * gapX
+    const contentLeft = rect.left + padding.left + Math.max(0, (innerWidth - trackWidth) / 2)
+    const contentTop = rect.top + padding.top
+    const span = getItemSpan(active.item.size)
+
+    // 以拖拽残影左上角所在轨道为落点：占位格与残影重合，不受抓取偏移影响（跨格图标同理）
+    const rawCol = Math.floor((active.ghostX - contentLeft) / strideX)
+    const rawRow = Math.floor((active.ghostY - contentTop) / strideY)
+    const col = Math.max(0, Math.min(rawCol, Math.max(0, columns - span.cols)))
+    const row = Math.max(0, rawRow)
+
+    const others = group.items.filter((item) => item.id !== active.item.id)
+    const placements = computeGridPlacements(others, columns, 'sparse')
+    const occupancy = buildOccupancy(others, placements, columns)
+    if (!occupancy.isFree(col, row, span.cols, span.rows)) return
+
+    if (workspace.setItemPosLive(active.groupId, active.item.id, col, row)) {
+      dirty = true
+    }
+  }
+
   function scheduleEdgeReorder(targetId: string, clientX: number, clientY: number) {
     const movedWhileInEdge = Math.hypot(clientX - lastEdgeMoveX, clientY - lastEdgeMoveY) > 4
     // 若更换了边缘目标，或鼠标仍在边缘/缝隙里明显滑行，重置防抖计时，避免路过时误挤跑目标
@@ -232,6 +305,8 @@ export const useDragStore = defineStore('drag', () => {
     if (!active) return
     const workspace = useWorkspaceStore()
     const ui = useUiStore()
+    // 自由布局下不做顺序让位，仅按指针所在网格轨道定位
+    const freeLayout = workspace.gridLayoutMode === 'sparse'
 
     const elements = document.elementsFromPoint(clientX, clientY)
     const targetEl = elements.find((el) => {
@@ -248,6 +323,11 @@ export const useDragStore = defineStore('drag', () => {
     // 落在图标之间的缝隙：停稳 160ms 触发顺滑排序让位，路过缝隙不误挤邻居
     if (!targetEl) {
       clearMergeTimers()
+      if (freeLayout) {
+        clearReorderTimer()
+        applyFreePlacement()
+        return
+      }
       const gapTarget = findGapReorderTarget(clientX, clientY, active.item.id)
       if (gapTarget) {
         scheduleEdgeReorder(gapTarget, clientX, clientY)
@@ -263,11 +343,15 @@ export const useDragStore = defineStore('drag', () => {
     const relX = (clientX - rect.left) / Math.max(1, rect.width)
     const relY = (clientY - rect.top) / Math.max(1, rect.height)
 
-    // 拖动文件夹时不触发套娃合并，直接平滑让位
+    // 拖动文件夹 / 小组件时不触发套娃合并，直接平滑让位（自由布局下直接自由落位）
     if (active.item.type !== 'link') {
       clearMergeTimers()
       clearReorderTimer()
-      performDesktopReorder(targetId)
+      if (freeLayout) {
+        applyFreePlacement()
+      } else {
+        performDesktopReorder(targetId)
+      }
       return
     }
 
@@ -306,6 +390,14 @@ export const useDragStore = defineStore('drag', () => {
           }
         }, MERGE_HOVER_DELAY_MS)
       }
+      return
+    }
+
+    // 自由布局：不合并则按空白格自由摆放，保持原坐标不变
+    if (freeLayout) {
+      clearMergeTimers()
+      clearReorderTimer()
+      applyFreePlacement()
       return
     }
 

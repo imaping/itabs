@@ -659,6 +659,22 @@ function formatTime(ts: number): string {
                     @input="workspace.updateSettings((s) => { s.icon.opacity = Number(($event.target as HTMLInputElement).value) / 100 })"
                   />
                 </label>
+
+                <!-- 对标 go.itab.link：自由布局开关（关闭自动整理，图标保留自定义坐标） -->
+                <div class="ui-border flex items-center justify-between gap-3 border-t pt-3">
+                  <div>
+                    <div class="ui-text font-medium">自由布局</div>
+                    <div class="ui-text-muted mt-0.5 text-[11px] leading-4">
+                      开启后可把图标拖到任意空格并固定位置；关闭则自动紧凑整理
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    class="h-4 w-4 shrink-0"
+                    :checked="!workspace.settings.icon.autoSort"
+                    @change="workspace.setAutoSort(!($event.target as HTMLInputElement).checked)"
+                  />
+                </div>
               </section>
 
               <section class="ui-surface space-y-3.5 rounded-2xl p-4">

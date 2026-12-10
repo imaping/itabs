@@ -4,6 +4,7 @@ import { findBrandByUrl } from '@shared/brands'
 import { isAddIconItem, isAddIconUrl, isBuiltinShortcutUrl } from '@shared/builtinLinks'
 import { buildIconProxyUrl, isManagedIconUrl } from '@shared/icon'
 import { createDefaultWorkspace, DEFAULT_SETTINGS } from '@shared/presets'
+import type { GridLayoutMode } from '@shared/grid'
 import {
   DEFAULT_WALLPAPER_GRADIENT,
   ItabBackupEnvelopeSchema,
@@ -102,6 +103,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   const groups = computed(() => payload.value.groups)
   const settings = computed(() => payload.value.settings)
+  // 自由布局（sparse）：icon.autoSort=false 时保留每个图标的自定义坐标
+  const gridLayoutMode = computed<GridLayoutMode>(() =>
+    payload.value.settings.icon.autoSort === false ? 'sparse' : 'dense',
+  )
+  const isFreeLayout = computed(() => gridLayoutMode.value === 'sparse')
   const searchEngines = computed(() => payload.value.searchEngines)
   const enabledEngines = computed(() => payload.value.searchEngines.filter((e) => e.enabled))
   const currentEngine = computed(() => {
@@ -667,6 +673,66 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     commitLocalChange()
   }
 
+  // ===== 自由布局 / 自动整理（对标 go.itab.link 右键菜单） =====
+  /**
+   * 切换布局模式：autoSort=true 自动整理（紧凑、无空隙）；false 自由布局（固定坐标、允许留白）
+   * 切回自动整理时清空全部坐标，由网格重新紧凑排布
+   */
+  function setAutoSort(enabled: boolean) {
+    const ui = useUiStore()
+    const freeLayout = !enabled
+    if (payload.value.settings.icon.autoSort === enabled) {
+      ui.notify(freeLayout ? '当前已是自由布局' : '当前已是自动整理模式', 'info')
+      return
+    }
+    payload.value.settings.icon.autoSort = enabled
+    if (enabled) {
+      for (const group of payload.value.groups) {
+        for (const item of group.items) {
+          delete item.pos
+        }
+      }
+    }
+    commitLocalChange()
+    ui.notify(
+      freeLayout ? '已开启自由布局，拖动图标可自由摆放' : '已关闭自由布局，图标将自动整理排列',
+      'success',
+      2600,
+    )
+  }
+
+  function toggleAutoSort() {
+    setAutoSort(!payload.value.settings.icon.autoSort)
+  }
+
+  /** 拖拽过程中实时写入自由布局坐标（静默，松手时统一 commitDragSync） */
+  function setItemPosLive(groupId: string, itemId: string, x: number, y: number): boolean {
+    const item = findGroup(groupId)?.items.find((i) => i.id === itemId)
+    if (!item) return false
+    if (item.pos?.x === x && item.pos?.y === y) return false
+    item.pos = { x, y }
+    return true
+  }
+
+  /** 将网格实际算出的坐标回写到配置（新增图标、改尺寸、跨设备还原时自动校正） */
+  function syncItemPositions(
+    groupId: string,
+    placements: ReadonlyArray<{ id: string; x: number; y: number }>,
+  ) {
+    if (!isFreeLayout.value) return
+    const group = findGroup(groupId)
+    if (!group) return
+    let changed = false
+    for (const placement of placements) {
+      const item = group.items.find((i) => i.id === placement.id)
+      if (!item) continue
+      if (item.pos?.x === placement.x && item.pos?.y === placement.y) continue
+      item.pos = { x: placement.x, y: placement.y }
+      changed = true
+    }
+    if (changed) commitLocalChange()
+  }
+
   function importBookmarkGroups(
     importedGroups: Array<{ name: string; links: LinkItem[] }>,
     mode: 'new-groups' | 'folders-in-current',
@@ -1046,6 +1112,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     isWebDavActive,
     groups,
     settings,
+    gridLayoutMode,
+    isFreeLayout,
     searchEngines,
     enabledEngines,
     currentEngine,
@@ -1083,6 +1151,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     deleteSearchEngine,
     updateSettings,
     toggleLayoutMode,
+    setAutoSort,
+    toggleAutoSort,
+    setItemPosLive,
+    syncItemPositions,
     importBookmarkGroups,
     buildBackupEnvelope,
     importBackupData,

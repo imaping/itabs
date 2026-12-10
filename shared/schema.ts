@@ -13,6 +13,16 @@ export const LinkIconConfigSchema = z.object({
 })
 export type LinkIconConfig = z.infer<typeof LinkIconConfigSchema>
 
+/**
+ * 自由布局坐标（0 基网格列/行起点，对标 go.itab.link 的 item.pos.x / pos.y）
+ * 仅「自由布局」模式生效；自动整理模式下由网格自动排布，坐标会被清空
+ */
+export const GridItemPosSchema = z.object({
+  x: z.number().int().min(0).max(99),
+  y: z.number().int().min(0).max(999),
+})
+export type GridItemPos = z.infer<typeof GridItemPosSchema>
+
 export const LinkItemSchema = z.object({
   id: z.string().min(1).max(64),
   type: z.literal('link'),
@@ -22,6 +32,7 @@ export const LinkItemSchema = z.object({
   size: GridSizeSchema.default('1x1'),
   icon: LinkIconConfigSchema,
   openInNewTab: z.boolean().optional(),
+  pos: GridItemPosSchema.optional(),
 })
 export type LinkItem = z.infer<typeof LinkItemSchema>
 
@@ -31,6 +42,7 @@ export const FolderItemSchema = z.object({
   title: z.string().min(1).max(60),
   size: z.enum(['1x1', '2x2']).default('1x1'),
   children: z.array(LinkItemSchema).max(100),
+  pos: GridItemPosSchema.optional(),
 })
 export type FolderItem = z.infer<typeof FolderItemSchema>
 
@@ -41,6 +53,7 @@ export const WidgetItemSchema = z.object({
   title: z.string().max(60).optional(),
   size: GridSizeSchema.default('2x2'),
   config: z.record(z.unknown()).default({}),
+  pos: GridItemPosSchema.optional(),
 })
 export type WidgetItem = z.infer<typeof WidgetItemSchema>
 
@@ -108,6 +121,8 @@ const RawIconConfigSchema = z.object({
   labelSize: z.number().min(11).max(16).default(12),
   maxWidth: z.number().min(760).max(1800).default(1350),
   openInNewTab: z.boolean().default(true),
+  // 自动整理（true，默认，紧凑排布） / 自由布局（false，图标保留自定义坐标）
+  autoSort: z.boolean().default(true),
 })
 
 // 兼容旧版仅配置单一 gap 的缓存/备份：自动平滑映射到 gapX / gapY

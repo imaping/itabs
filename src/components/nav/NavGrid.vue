@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useElementSize } from '@vueuse/core'
 import { X } from 'lucide-vue-next'
 import { isAddIconItem } from '@shared/builtinLinks'
 import {
   computeGridMetrics,
+  computeGridPlacements,
   getGridSpanClass,
+  getItemSpan,
   getTileVisualHeight,
   getTileVisualRadius,
   getTileVisualWidth,
+  resolveGridColumnCount,
+  resolveGridLayoutMode,
 } from '@shared/grid'
+import type { GridPlacement } from '@shared/grid'
 import type { GridItem } from '@shared/schema'
 import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore } from '@/stores/useUiStore'
@@ -21,12 +27,18 @@ const drag = useDragStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
 
+const gridRef = ref<HTMLElement | null>(null)
+const { width: gridWidth } = useElementSize(gridRef)
+
 const activeGroup = computed(() => {
   return workspace.groups.find((g) => g.id === ui.activeGroupId) || workspace.groups[0]
 })
 
 const iconCfg = computed(() => workspace.settings.icon)
 const metrics = computed(() => computeGridMetrics(iconCfg.value))
+const layoutMode = computed(() => resolveGridLayoutMode(iconCfg.value))
+const isFreeLayout = computed(() => layoutMode.value === 'sparse')
+const columnCount = computed(() => resolveGridColumnCount(iconCfg.value, gridWidth.value))
 
 const gridStyle = computed(() => ({
   maxWidth: `${iconCfg.value.maxWidth}px`,
@@ -37,12 +49,60 @@ const gridStyle = computed(() => ({
   justifyContent: 'center',
 }))
 
+// 自由布局的落位表：优先使用已保存坐标，重叠/越界时自动回退到首个空位
+const placements = computed(() => {
+  if (!isFreeLayout.value) return new Map<string, GridPlacement>()
+  const items = activeGroup.value?.items ?? []
+  return computeGridPlacements(items, columnCount.value, layoutMode.value)
+})
+
+// 将实际算出的坐标回写配置（新增图标、修改尺寸、切换自由布局后不会互相叠压）
+watch(
+  [placements, isFreeLayout, () => activeGroup.value?.id],
+  () => {
+    const group = activeGroup.value
+    // 首帧尚未测出网格宽度时不写入，避免按“单列”坐标落盘
+    if (!group || !isFreeLayout.value || gridWidth.value <= 0) return
+    workspace.syncItemPositions(
+      group.id,
+      Array.from(placements.value.entries()).map(([id, cell]) => ({ id, x: cell.x, y: cell.y })),
+    )
+  },
+  { flush: 'post' },
+)
+
+// 与 go.itab.link 一致：列数发生变化时按数组顺序重新紧凑落位，避免坐标越界或重叠
+let lastColumnCount = 0
+watch(columnCount, (next) => {
+  const group = activeGroup.value
+  if (next <= 0 || gridWidth.value <= 0) return
+  const prev = lastColumnCount
+  lastColumnCount = next
+  if (!group || !isFreeLayout.value || prev === 0 || prev === next) return
+  const packed = computeGridPlacements(group.items, next, 'dense')
+  workspace.syncItemPositions(
+    group.id,
+    Array.from(packed.entries()).map(([id, cell]) => ({ id, x: cell.x, y: cell.y })),
+  )
+})
+
 const transitionName = computed(() =>
   ui.groupSlideDirection === 'up' ? 'group-slide-up' : 'group-slide-down',
 )
 
 function getSpanClass(item: GridItem): string {
   return getGridSpanClass(item.size)
+}
+
+function getPlacementStyle(item: GridItem) {
+  if (!isFreeLayout.value) return {}
+  const cell = placements.value.get(item.id)
+  if (!cell) return {}
+  const span = getItemSpan(item.size)
+  return {
+    gridColumn: `${cell.x + 1} / span ${span.cols}`,
+    gridRow: `${cell.y + 1} / span ${span.rows}`,
+  }
 }
 
 function getPlaceholderStyle(item: GridItem) {
@@ -73,12 +133,21 @@ function onDeleteInEditMode(itemId: string) {
 
 <template>
   <Transition :name="transitionName" mode="out-in">
-    <div v-if="activeGroup" :key="activeGroup.id" class="w-full">
+    <div v-if="activeGroup" :key="activeGroup.id" ref="gridRef" class="w-full">
       <TransitionGroup
         tag="section"
         name="grid-move"
-        class="mx-auto grid w-full grid-flow-dense pt-[2vh] pb-[120px]"
+        class="mx-auto grid w-full pt-[2vh] pb-[120px]"
+        :class="isFreeLayout ? 'grid-flow-row' : 'grid-flow-dense'"
         :style="gridStyle"
+        data-drag-grid="true"
+        :data-drag-grid-group="activeGroup.id"
+        :data-grid-mode="layoutMode"
+        :data-grid-columns="columnCount"
+        :data-grid-cell-w="metrics.cellWidth"
+        :data-grid-cell-h="metrics.cellHeight"
+        :data-grid-gap-x="metrics.gapX"
+        :data-grid-gap-y="metrics.gapY"
       >
         <div
           v-for="(item, idx) in activeGroup.items"
@@ -88,6 +157,7 @@ function onDeleteInEditMode(itemId: string) {
           :data-drag-item-type="item.type"
           :data-drag-locked="isAddIconItem(item) ? 'true' : undefined"
           class="relative rounded-2xl transition-all duration-200"
+          :style="getPlacementStyle(item)"
           :class="[
             getSpanClass(item),
             isAddIconItem(item) ? 'hover:z-30' : '',

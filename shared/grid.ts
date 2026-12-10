@@ -90,3 +90,148 @@ export function getTileVisualRadius(size: GridSize, metrics: GridMetrics): numbe
   }
   return Math.max(20, metrics.radius)
 }
+
+// ===== 自由布局（对标 go.itab.link 的 dense / sparse 两套排布） =====
+
+/**
+ * - dense：自动整理，图标紧凑排列（CSS grid-flow: dense）
+ * - sparse：自由布局，图标按自定义 x/y 坐标固定，允许留白
+ */
+export type GridLayoutMode = 'dense' | 'sparse'
+
+export function resolveGridLayoutMode(iconCfg: Pick<Settings['icon'], 'autoSort'>): GridLayoutMode {
+  return iconCfg.autoSort === false ? 'sparse' : 'dense'
+}
+
+export interface GridCellSpan {
+  cols: number
+  rows: number
+}
+
+export function getItemSpan(size: GridSize): GridCellSpan {
+  const meta = GRID_SIZE_META[size] ?? { cols: 1, rows: 1 }
+  return { cols: meta.cols, rows: meta.rows }
+}
+
+/**
+ * 按可视宽度推导网格列数：n * cellWidth + (n - 1) * gapX <= availableWidth
+ * 与 CSS `repeat(auto-fit, cellWidth)` 的轨道计算保持一致
+ */
+export function resolveGridColumnCount(
+  iconCfg: Pick<Settings['icon'], 'maxWidth' | 'gapX' | 'gap' | 'size'>,
+  availableWidth: number,
+): number {
+  const cellWidth = iconCfg.size
+  const gapX = iconCfg.gapX ?? iconCfg.gap ?? 30
+  const usable = Math.min(Math.max(availableWidth, cellWidth), iconCfg.maxWidth)
+  const total = usable + gapX
+  const stride = cellWidth + gapX
+  return Math.max(1, Math.floor(total / stride))
+}
+
+export interface GridPlacement {
+  x: number
+  y: number
+}
+
+/** 网格占位表：用于自由布局的空位判定与首个可落位格查找 */
+export class GridOccupancy {
+  readonly columns: number
+  private readonly cells = new Set<number>()
+  private maxRow = 0
+
+  constructor(columns: number) {
+    this.columns = Math.max(1, Math.floor(columns) || 1)
+  }
+
+  private key(x: number, y: number): number {
+    return y * this.columns + x
+  }
+
+  isFree(x: number, y: number, cols: number, rows: number): boolean {
+    if (x < 0 || y < 0) return false
+    if (x + cols > this.columns) return false
+    for (let dy = 0; dy < rows; dy++) {
+      for (let dx = 0; dx < cols; dx++) {
+        if (this.cells.has(this.key(x + dx, y + dy))) return false
+      }
+    }
+    return true
+  }
+
+  occupy(x: number, y: number, cols: number, rows: number) {
+    for (let dy = 0; dy < rows; dy++) {
+      for (let dx = 0; dx < cols; dx++) {
+        this.cells.add(this.key(x + dx, y + dy))
+      }
+    }
+    this.maxRow = Math.max(this.maxRow, y + rows)
+  }
+
+  /** 行优先查找首个能容纳指定跨度的空位 */
+  findFit(cols: number, rows: number): GridPlacement {
+    const spanCols = Math.min(this.columns, Math.max(1, cols))
+    const spanRows = Math.max(1, rows)
+    for (let y = 0; y <= this.maxRow; y++) {
+      for (let x = 0; x + spanCols <= this.columns; x++) {
+        if (this.isFree(x, y, spanCols, spanRows)) return { x, y }
+      }
+    }
+    // 兜底：所有已占用行下方另起一行
+    return { x: 0, y: this.maxRow }
+  }
+}
+
+/**
+ * 计算整组的网格落位：
+ * - sparse 模式优先采用已保存的 pos（超出列数或与其它图标重叠时自动回退为首个空位）
+ * - dense 模式完全按数组顺序紧凑排布，与 CSS grid-flow-dense 的表现一致
+ */
+export function computeGridPlacements(
+  items: ReadonlyArray<{ id: string; size: GridSize; pos?: GridPlacement }>,
+  columns: number,
+  mode: GridLayoutMode,
+): Map<string, GridPlacement> {
+  const occupancy = new GridOccupancy(columns)
+  const placements = new Map<string, GridPlacement>()
+  const pending: Array<{ id: string; size: GridSize }> = []
+
+  if (mode === 'sparse') {
+    for (const item of items) {
+      const span = getItemSpan(item.size)
+      if (item.pos && occupancy.isFree(item.pos.x, item.pos.y, span.cols, span.rows)) {
+        occupancy.occupy(item.pos.x, item.pos.y, span.cols, span.rows)
+        placements.set(item.id, { x: item.pos.x, y: item.pos.y })
+      } else {
+        pending.push({ id: item.id, size: item.size })
+      }
+    }
+  } else {
+    for (const item of items) pending.push({ id: item.id, size: item.size })
+  }
+
+  for (const item of pending) {
+    const span = getItemSpan(item.size)
+    const cell = occupancy.findFit(span.cols, span.rows)
+    occupancy.occupy(cell.x, cell.y, span.cols, span.rows)
+    placements.set(item.id, cell)
+  }
+
+  return placements
+}
+
+/** 依据落位表重建占位表（拖拽时用于判断目标格是否空闲） */
+export function buildOccupancy(
+  items: ReadonlyArray<{ id: string; size: GridSize }>,
+  placements: ReadonlyMap<string, GridPlacement>,
+  columns: number,
+): GridOccupancy {
+  const occupancy = new GridOccupancy(columns)
+  for (const item of items) {
+    const cell = placements.get(item.id)
+    if (!cell) continue
+    const span = getItemSpan(item.size)
+    occupancy.occupy(cell.x, cell.y, span.cols, span.rows)
+  }
+  return occupancy
+}
