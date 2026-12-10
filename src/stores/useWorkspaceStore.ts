@@ -424,7 +424,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const item = group.items.find((i) => i.id === itemId)
     if (!item) return
     if (item.type === 'folder') {
-      item.size = size === '2x2' ? '2x2' : '1x1'
+      // 文件夹与网址图标共用全套尺寸：1×1 / 2×1 / 1×2 / 2×2 / 4×2
+      item.size = size
     } else if (item.type === 'widget') {
       if (!isSizeSupportedByWidget(item.widgetId, size)) return
       item.size = size

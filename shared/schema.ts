@@ -40,7 +40,7 @@ export const FolderItemSchema = z.object({
   id: z.string().min(1).max(64),
   type: z.literal('folder'),
   title: z.string().min(1).max(60),
-  size: z.enum(['1x1', '2x2']).default('1x1'),
+  size: GridSizeSchema.default('1x1'),
   children: z.array(LinkItemSchema).max(100),
   pos: GridItemPosSchema.optional(),
 })

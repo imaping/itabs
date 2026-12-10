@@ -91,6 +91,34 @@ export function getTileVisualRadius(size: GridSize, metrics: GridMetrics): numbe
   return Math.max(20, metrics.radius)
 }
 
+// ===== 文件夹预览（对标 go.itab.link 的 IconFolder 组件） =====
+
+/**
+ * 各尺寸文件夹在桌面上预览的子图标数量（对齐 go.itab.link：1x1→4、横/竖卡→3、2x2→7、4x2→8）
+ */
+export const FOLDER_PREVIEW_LIMITS: Record<GridSize, number> = {
+  '1x1': 4,
+  '2x1': 3,
+  '1x2': 3,
+  '2x2': 7,
+  '4x2': 8,
+}
+
+export function getFolderPreviewLimit(size: GridSize): number {
+  return FOLDER_PREVIEW_LIMITS[size] ?? 4
+}
+
+/**
+ * 超过 1×1 的文件夹支持直接点击卡内主图标跳转（对齐 go.itab.link 的 IconFolder）：
+ * - 1×1：不支持直点，点击整卡打开文件夹弹窗
+ * - 2×1 / 1×2：前 3 个图标可直点，点击边距/空位打开文件夹弹窗
+ * - 2×2：仅前 3 个大图标可直点，右下角 2×2 迷你组（第 4~7 个）为 pointer-events: none，点击打开文件夹弹窗
+ * - 4×2：8 个图标均可直点，点击边距/间隙/空位打开文件夹弹窗
+ */
+export function isFolderDirectClickEnabled(size: GridSize): boolean {
+  return size !== '1x1'
+}
+
 // ===== 自由布局（对标 go.itab.link 的 dense / sparse 两套排布） =====
 
 /**

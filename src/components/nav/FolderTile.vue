@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { computeGridMetrics, getTileVisualHeight } from '@shared/grid'
-import type { FolderItem } from '@shared/schema'
+import { computeGridMetrics } from '@shared/grid'
+import type { FolderItem, LinkItem } from '@shared/schema'
 import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
-import SiteIcon from './SiteIcon.vue'
+import { executeBuiltinAction } from '@/utils/builtinActions'
+import { openExternalUrl } from '@/utils/extension'
+import FolderPreview from './FolderPreview.vue'
 
 const props = defineProps<{
   item: FolderItem
@@ -18,13 +20,28 @@ const workspace = useWorkspaceStore()
 
 const iconCfg = computed(() => workspace.settings.icon)
 const metrics = computed(() => computeGridMetrics(iconCfg.value))
-const previewLinks = computed(() => props.item.children.slice(0, 9))
-const folder2x2Height = computed(() => getTileVisualHeight('2x2', metrics.value))
+// 1×1 文件夹仅有预览，点击整卡打开弹窗；更大尺寸可直接点击卡内图标跳转
+const isCompactFolder = computed(() => props.item.size === '1x1')
 
 function handleOpen() {
   if (drag.shouldSuppressClick()) return
   if (ui.isEditHomeMode) return
   ui.openFolder(props.groupId, props.item)
+}
+
+function onKeyboardOpen(e: KeyboardEvent) {
+  if (e.key !== 'Enter' && e.key !== ' ') return
+  e.preventDefault()
+  handleOpen()
+}
+
+// 大文件夹内子图标直接打开（对齐 go.itab.link 的 IconFolder 交互）
+function onOpenChild(link: LinkItem) {
+  if (drag.shouldSuppressClick()) return
+  if (ui.isEditHomeMode) return
+  if (executeBuiltinAction(link.url, ui)) return
+  const shouldNewTab = link.openInNewTab ?? iconCfg.value.openInNewTab
+  openExternalUrl(link.url, shouldNewTab)
 }
 
 function onContextMenu(e: MouseEvent) {
@@ -44,7 +61,10 @@ function onContextMenu(e: MouseEvent) {
         active: props.item.size,
         options: [
           { size: '1x1', label: '1×1', action: () => workspace.setItemSize(props.groupId, props.item.id, '1x1') },
+          { size: '2x1', label: '2×1', action: () => workspace.setItemSize(props.groupId, props.item.id, '2x1') },
+          { size: '1x2', label: '1×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '1x2') },
           { size: '2x2', label: '2×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '2x2') },
+          { size: '4x2', label: '4×2', action: () => workspace.setItemSize(props.groupId, props.item.id, '4x2') },
         ],
       },
     },
@@ -72,48 +92,25 @@ function onContextMenu(e: MouseEvent) {
 </script>
 
 <template>
-  <button
-    type="button"
+  <div
+    role="button"
+    tabindex="0"
     class="group relative flex h-full w-full cursor-pointer items-center justify-center text-center transition"
     :style="{ opacity: iconCfg.opacity }"
     :title="`${item.title}（${item.children.length} 个网址）`"
     @click="handleOpen"
+    @keydown="onKeyboardOpen"
     @contextmenu="onContextMenu"
   >
-    <div
-      class="glass-tile grid grid-cols-3 grid-rows-3 border border-white/25 bg-white/18 shadow-[0_6px_18px_rgba(0,0,0,0.22),inset_0_1px_1px_rgba(255,255,255,0.28)] transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-105"
-      :style="
-        item.size === '2x2'
-          ? {
-              width: '100%',
-              height: `${folder2x2Height}px`,
-              borderRadius: `${Math.max(20, iconCfg.radius)}px`,
-              padding: '12px',
-              gap: '8px',
-            }
-          : {
-              width: `${iconCfg.size}px`,
-              height: `${iconCfg.size}px`,
-              borderRadius: `${iconCfg.radius}px`,
-              padding: '6px',
-              gap: '4px',
-            }
-      "
-    >
-      <div
-        v-for="child in previewLinks"
-        :key="child.id"
-        class="h-full w-full overflow-hidden rounded-[5px]"
-      >
-        <SiteIcon
-          :icon="child.icon"
-          :title="child.title"
-          :url="child.url"
-          :radius-px="item.size === '2x2' ? 10 : 5"
-          :compact="item.size !== '2x2'"
-        />
-      </div>
-    </div>
+    <FolderPreview
+      :folder="item"
+      :size="item.size"
+      :metrics="metrics"
+      :interactive="!ui.isEditHomeMode && !drag.isDragging"
+      class="transition-transform duration-200"
+      :class="isCompactFolder ? 'group-hover:-translate-y-0.5 group-hover:scale-105' : ''"
+      @open-child="onOpenChild"
+    />
 
     <span
       v-if="iconCfg.showLabel"
@@ -125,5 +122,5 @@ function onContextMenu(e: MouseEvent) {
     >
       {{ item.title }}
     </span>
-  </button>
+  </div>
 </template>

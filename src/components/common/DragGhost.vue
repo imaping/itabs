@@ -8,6 +8,7 @@ import {
   getTileVisualWidth,
 } from '@shared/grid'
 import SiteIcon from '@/components/nav/SiteIcon.vue'
+import FolderPreview from '@/components/nav/FolderPreview.vue'
 import { useDragStore } from '@/stores/useDragStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { getWidget, resolveWidgetConfig } from '@/widgets/registry'
@@ -111,31 +112,21 @@ const draggedWidgetConfig = computed(() => {
         />
       </div>
 
-      <!-- 拖拽文件夹 -->
+      <!-- 拖拽文件夹：复用与桌面一致的尺寸/预览布局 -->
       <div
         v-else-if="drag.draggedFolder"
-        class="glass-tile grid grid-cols-3 grid-rows-3 border border-white/35 bg-white/24 shadow-[0_18px_36px_rgba(0,0,0,0.45)]"
+        class="drop-shadow-[0_18px_36px_rgba(0,0,0,0.45)]"
         :style="{
           width: getTileVisualWidth(drag.draggedFolder.size, metrics),
           height: `${getTileVisualHeight(drag.draggedFolder.size, metrics)}px`,
-          borderRadius: `${drag.draggedFolder.size === '2x2' ? Math.max(20, iconCfg.radius) : iconCfg.radius}px`,
-          padding: drag.draggedFolder.size === '2x2' ? '12px' : '6px',
-          gap: drag.draggedFolder.size === '2x2' ? '8px' : '4px',
         }"
       >
-        <div
-          v-for="child in drag.draggedFolder.children.slice(0, 9)"
-          :key="child.id"
-          class="h-full w-full overflow-hidden rounded-[5px]"
-        >
-          <SiteIcon
-            :icon="child.icon"
-            :title="child.title"
-            :url="child.url"
-            :radius-px="5"
-            compact
-          />
-        </div>
+        <FolderPreview
+          :folder="drag.draggedFolder"
+          :size="drag.draggedFolder.size"
+          :metrics="metrics"
+          :interactive="false"
+        />
       </div>
 
       <!-- 拖拽小组件：真实渲染对应卡片 -->
