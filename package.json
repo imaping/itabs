@@ -2,6 +2,7 @@
   "name": "itabs",
   "private": true,
   "version": "1.0.4",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "packageManager": "pnpm@12.26.0",
   "scripts": {
