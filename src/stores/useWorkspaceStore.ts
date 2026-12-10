@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { findBrandByUrl } from '@shared/brands'
+import { isAddIconItem, isAddIconUrl, isBuiltinShortcutUrl } from '@shared/builtinLinks'
 import { buildIconProxyUrl, isManagedIconUrl } from '@shared/icon'
 import { createDefaultWorkspace, DEFAULT_SETTINGS } from '@shared/presets'
 import {
@@ -31,12 +32,30 @@ const UPDATED_AT_KEY = 'itabs_workspace_updated_at_v1'
 
 export type BackupModuleSelection = Record<BackupModuleKey, boolean>
 
+function pinAddIconToTail(group: NavGroup) {
+  if (!group.items.length) return
+  const tailItems = group.items.filter((item) => isAddIconItem(item))
+  if (tailItems.length === 0) return
+  const firstTailIdx = group.items.findIndex((item) => isAddIconItem(item))
+  if (firstTailIdx === group.items.length - tailItems.length) return
+  for (let i = group.items.length - 1; i >= 0; i--) {
+    if (isAddIconItem(group.items[i])) {
+      group.items.splice(i, 1)
+    }
+  }
+  group.items.push(...tailItems)
+}
+
 function loadLocalWorkspace(): WorkspacePayload {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return createDefaultWorkspace()
     const parsed = WorkspacePayloadSchema.safeParse(JSON.parse(raw))
-    return parsed.success ? parsed.data : createDefaultWorkspace()
+    if (!parsed.success) return createDefaultWorkspace()
+    for (const g of parsed.data.groups) {
+      pinAddIconToTail(g)
+    }
+    return parsed.data
   } catch {
     return createDefaultWorkspace()
   }
@@ -246,12 +265,25 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return payload.value.groups.find((g) => g.id === groupId)
   }
 
-  function addLink(groupId: string, linkData: Omit<LinkItem, 'id' | 'type'>, folderId?: string) {
+  function addLink(groupId: string, linkData: Omit<LinkItem, 'id' | 'type'>, folderId?: string): boolean {
     const group = findGroup(groupId)
-    if (!group) return
+    if (!group) return false
+
+    const addingAddIcon = isAddIconUrl(linkData.url)
+    if (addingAddIcon) {
+      if (folderId) {
+        useUiStore().notify('「添加图标」仅支持放置在桌面分组中', 'info')
+        return false
+      }
+      if (group.items.some((item) => isAddIconItem(item))) {
+        useUiStore().notify('当前分组已有「添加图标」', 'info')
+        return false
+      }
+    }
 
     const newLink: LinkItem = {
       ...linkData,
+      size: addingAddIcon ? '1x1' : linkData.size,
       id: `link-${crypto.randomUUID().slice(0, 8)}`,
       type: 'link',
     }
@@ -261,12 +293,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       if (folder) {
         folder.children.push(newLink)
         commitLocalChange()
-        return
+        return true
       }
     }
 
     group.items.push(newLink)
+    pinAddIconToTail(group)
     commitLocalChange()
+    return true
   }
 
   function updateLink(groupId: string, linkId: string, updated: LinkItem, folderId?: string) {
@@ -293,8 +327,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const fromIdx = group.items.findIndex((i) => i.id === draggedId)
     const toIdx = group.items.findIndex((i) => i.id === targetId)
     if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return false
+    if (isAddIconItem(group.items[fromIdx]) || isAddIconItem(group.items[toIdx])) return false
     const [moved] = group.items.splice(fromIdx, 1)
     group.items.splice(toIdx, 0, moved)
+    pinAddIconToTail(group)
     return true
   }
 
@@ -347,6 +383,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
     const released = target.children.map((c) => ({ ...c, size: '1x1' as GridSize }))
     group.items.splice(idx, 1, ...released)
+    pinAddIconToTail(group)
     if (useUiStore().openFolderRef?.folderId === folderId) {
       useUiStore().closeFolder()
     }
@@ -383,6 +420,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     } else if (item.type === 'widget') {
       if (!isSizeSupportedByWidget(item.widgetId, size)) return
       item.size = size
+    } else if (isAddIconItem(item)) {
+      item.size = '1x1'
     } else {
       item.size = size
     }
@@ -403,6 +442,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       return null
     }
     group.items.push(widget)
+    pinAddIconToTail(group)
     commitLocalChange()
     return widget
   }
@@ -434,6 +474,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       children: initialLinks,
     }
     group.items.push(folder)
+    pinAddIconToTail(group)
     commitLocalChange()
     return folder
   }
@@ -456,6 +497,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (idx === -1) return
     const [item] = fromGroup.items.splice(idx, 1)
     toGroup.items.push(item)
+    pinAddIconToTail(toGroup)
     commitLocalChange()
     useUiStore().notify(`已移动到「${toGroup.name}」`, 'success')
   }
@@ -468,9 +510,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const fromIdx = group.items.findIndex((i) => i.id === draggedId)
     const toIdx = group.items.findIndex((i) => i.id === targetId)
     if (fromIdx === -1 || toIdx === -1) return
+    if (isAddIconItem(group.items[fromIdx]) || isAddIconItem(group.items[toIdx])) return
 
     const [moved] = group.items.splice(fromIdx, 1)
     group.items.splice(toIdx, 0, moved)
+    pinAddIconToTail(group)
     commitLocalChange()
   }
 
@@ -491,6 +535,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const dragged = group.items[draggedIdx]
     const target = group.items[targetIdx]
     if (dragged.type !== 'link') return null
+    if (isAddIconItem(dragged) || isAddIconItem(target)) return null
 
     if (target.type === 'folder') {
       group.items.splice(draggedIdx, 1)
@@ -531,6 +576,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const [link] = folder.children.splice(idx, 1)
     group.items.push(link)
     normalizeFolderAfterRemoval(group, folderId)
+    pinAddIconToTail(group)
     if (!silent) {
       commitLocalChange()
       useUiStore().notify('已移出到桌面', 'success', 1400)
@@ -634,6 +680,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
           children: g.links,
         })
       }
+      pinAddIconToTail(targetGroup)
     }
 
     commitLocalChange()
@@ -685,6 +732,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   ) {
     if (includeLinks && includeWidgets) {
       payload.value.groups = clonePlain(importedGroups)
+      payload.value.groups.forEach(pinAddIconToTail)
       return
     }
 
@@ -708,10 +756,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         const linkItems = g.items.filter((i) => i.type !== 'widget')
         const keptWidgets = existingWidgetsByGroup.get(g.id) ?? []
         const extraWidgets = idx === 0 ? orphanWidgets : []
-        return {
+        const nextGroup: NavGroup = {
           ...g,
           items: clonePlain([...extraWidgets, ...keptWidgets, ...linkItems]),
         }
+        pinAddIconToTail(nextGroup)
+        return nextGroup
       })
       return
     }
@@ -738,10 +788,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         const existingWidgets = g.items.filter((i): i is WidgetItem => i.type === 'widget')
         const targetWidgets = newWidgets ?? existingWidgets
         const extra = idx === 0 ? fallbackWidgets : []
-        return {
+        const nextGroup: NavGroup = {
           ...g,
           items: clonePlain([...extra, ...targetWidgets, ...nonWidgets]),
         }
+        pinAddIconToTail(nextGroup)
+        return nextGroup
       })
     }
   }
@@ -801,6 +853,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       if (next.settings.wallpaper.mode === 'local') {
         next.settings.wallpaper = clonePlain(payload.value.settings.wallpaper)
       }
+      next.groups.forEach(pinAddIconToTail)
       payload.value = next
       ensureActiveGroupValid()
       commitLocalChange({ skipAutoSync: options?.skipAutoSync })
@@ -837,7 +890,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   function upgradeTextIconsToFavicon() {
     let updatedCount = 0
     const upgradeLink = (link: LinkItem) => {
-      if (link.icon.mode === 'upload') return
+      if (link.icon.mode === 'upload' || isBuiltinShortcutUrl(link.url)) return
       const brandBg = findBrandByUrl(link.url)?.bgColor
       const targetBg = brandBg || (link.icon.mode === 'text' ? '#ffffff' : link.icon.bgColor || '#ffffff')
       const needsUpgrade =

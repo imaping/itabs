@@ -1,3 +1,4 @@
+import { BUILTIN_SHORTCUTS } from './builtinLinks'
 import { buildIconProxyUrl } from './icon'
 import type { SearchEngine, Settings, WorkspacePayload } from './schema'
 
@@ -159,8 +160,16 @@ export interface CatalogSite {
   bgColor: string
 }
 
-// 精简保留少量高频常用站点，其余通过「自定义网址」一键自动抓取或导入书签添加
+// 热门内置功能快捷图标（对标 go.itab.link 网址导航）+ 高频常用站点
 export const SITE_CATALOG: CatalogSite[] = [
+  ...BUILTIN_SHORTCUTS.map((item) => ({
+    title: item.title,
+    url: item.url,
+    description: item.description,
+    category: item.category,
+    shortText: item.shortText,
+    bgColor: item.bgColor,
+  })),
   { title: 'GitHub', url: 'https://github.com', description: '代码托管与开源社区', category: '开发', shortText: 'GH', bgColor: '#18181b' },
   { title: 'Cloudflare', url: 'https://dash.cloudflare.com', description: 'Workers / D1 / R2 控制台', category: '开发', shortText: 'CF', bgColor: '#f97316' },
   { title: 'MDN Web Docs', url: 'https://developer.mozilla.org/zh-CN/', description: 'Web API 权威文档', category: '开发', shortText: 'MDN', bgColor: '#1e293b' },
@@ -294,6 +303,20 @@ export function createDefaultWorkspace(): WorkspacePayload {
               src: buildIconProxyUrl('https://www.cloudflare.com'),
               text: 'CF',
               bgColor: '#f38020',
+              textColor: '#ffffff',
+            },
+          },
+          {
+            id: 'link-builtin-add',
+            type: 'link',
+            title: '添加图标',
+            url: 'itab://add',
+            description: '添加到桌面后，可以通过此图标快速打开添加图标功能',
+            size: '1x1',
+            icon: {
+              mode: 'favicon',
+              text: '+',
+              bgColor: '#ffffff',
               textColor: '#ffffff',
             },
           },

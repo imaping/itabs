@@ -4,6 +4,7 @@ import { CornerDownLeft, Folder, Search } from 'lucide-vue-next'
 import SiteIcon from '@/components/nav/SiteIcon.vue'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
+import { executeBuiltinAction } from '@/utils/builtinActions'
 
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
@@ -51,8 +52,9 @@ watch(keyword, () => {
 function openEntry(index: number) {
   const target = results.value[index]
   if (!target) return
-  window.open(target.link.url, '_blank', 'noopener,noreferrer')
   ui.showQuickSearch = false
+  if (executeBuiltinAction(target.link.url, ui)) return
+  window.open(target.link.url, '_blank', 'noopener,noreferrer')
 }
 
 function onKeyDown(e: KeyboardEvent) {

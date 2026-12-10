@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { Blocks, Compass, Loader2, Plus, RefreshCw, Sparkles, Upload, Wand2 } from 'lucide-vue-next'
 import { findBrandByUrl } from '@shared/brands'
+import { getBuiltinShortcut, isBuiltinShortcutUrl } from '@shared/builtinLinks'
 import { buildIconProxyUrl, normalizeSiteOrigin } from '@shared/icon'
 import { ICON_BG_PALETTE, SITE_CATALOG, type CatalogSite } from '@shared/presets'
 import type { GridSize, LinkIconConfig, LinkItem } from '@shared/schema'
@@ -59,6 +60,8 @@ const categories = computed(() => {
 const filteredCatalog = computed(() => {
   const q = catalogQuery.value.trim().toLowerCase()
   return SITE_CATALOG.filter((site) => {
+    const builtin = getBuiltinShortcut(site.url)
+    if (targetFolderId.value && builtin && !builtin.allowInFolder) return false
     if (catalogCategory.value !== '全部' && site.category !== catalogCategory.value) return false
     if (!q) return true
     return (
@@ -185,15 +188,17 @@ onBeforeUnmount(() => {
 function normalizeUrl(raw: string): string {
   const clean = raw.trim()
   if (!clean) return ''
+  if (/^itab:\/\//i.test(clean)) return clean
   return /^https?:\/\//i.test(clean) ? clean : `https://${clean}`
 }
 
 function getCatalogFavicon(url: string): string | undefined {
+  if (isBuiltinShortcutUrl(url)) return undefined
   return buildIconProxyUrl(url) || undefined
 }
 
 function getRecommendedBgColor(url: string): string {
-  return findBrandByUrl(url)?.bgColor || '#ffffff'
+  return getBuiltinShortcut(url)?.bgColor || findBrandByUrl(url)?.bgColor || '#ffffff'
 }
 
 async function fetchMeta(options?: { silent?: boolean; refresh?: boolean }) {
@@ -322,8 +327,9 @@ function pickColor(color: string) {
 }
 
 function quickAddCatalogSite(site: CatalogSite) {
+  const isBuiltin = isBuiltinShortcutUrl(site.url)
   const faviconSrc = getCatalogFavicon(site.url)
-  workspace.addLink(
+  const added = workspace.addLink(
     targetGroupId.value,
     {
       title: site.title,
@@ -332,7 +338,7 @@ function quickAddCatalogSite(site: CatalogSite) {
       size: '1x1',
       icon: {
         mode: 'favicon',
-        src: faviconSrc,
+        src: isBuiltin ? undefined : faviconSrc,
         text: site.shortText,
         bgColor: getRecommendedBgColor(site.url),
         textColor: '#ffffff',
@@ -340,7 +346,9 @@ function quickAddCatalogSite(site: CatalogSite) {
     },
     targetFolderId.value,
   )
-  ui.notify(`已添加「${site.title}」`, 'success', 1500)
+  if (added) {
+    ui.notify(`已添加「${site.title}」`, 'success', 1500)
+  }
 }
 
 function buildSavedIcon(normalizedUrl: string, finalTitle: string): LinkIconConfig {
@@ -412,7 +420,7 @@ function saveCustom(continueAdding = false) {
   let finalTitle = form.title.trim()
   try {
     const u = new URL(normalizedUrl)
-    if (!finalTitle) finalTitle = u.hostname.replace(/^www\./, '')
+    if (!finalTitle) finalTitle = getBuiltinShortcut(normalizedUrl)?.title || u.hostname.replace(/^www\./, '')
   } catch {
     ui.notify('网址格式不正确', 'error')
     return
@@ -435,7 +443,7 @@ function saveCustom(continueAdding = false) {
     return
   }
 
-  workspace.addLink(
+  const added = workspace.addLink(
     targetGroupId.value,
     {
       title: finalTitle,
@@ -446,6 +454,7 @@ function saveCustom(continueAdding = false) {
     },
     targetFolderId.value,
   )
+  if (!added) return
   ui.notify(`已添加「${finalTitle}」`, 'success')
 
   if (continueAdding) {

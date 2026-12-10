@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { isAddIconItem } from '@shared/builtinLinks'
 import type { FolderItem, GridItem, LinkItem, WidgetItem } from '@shared/schema'
 import { useUiStore } from './useUiStore'
 import { useWorkspaceStore } from './useWorkspaceStore'
@@ -109,6 +110,7 @@ export const useDragStore = defineStore('drag', () => {
     },
   ) {
     if (e.button !== 0) return
+    if (isAddIconItem(opts.item)) return
 
     const rect = opts.anchorEl.getBoundingClientRect()
     pending = {
@@ -177,7 +179,7 @@ export const useDragStore = defineStore('drag', () => {
 
     for (const el of nodes) {
       const id = el.getAttribute('data-drag-item-id')
-      if (!id || id === draggedId) continue
+      if (!id || id === draggedId || el.getAttribute('data-drag-locked') === 'true') continue
       const rect = el.getBoundingClientRect()
       if (clientY < rect.top - 10 || clientY > rect.bottom + 10) continue
 
@@ -216,7 +218,12 @@ export const useDragStore = defineStore('drag', () => {
     const targetEl = elements.find((el) => {
       const id = el.getAttribute('data-drag-item-id')
       const scope = el.getAttribute('data-drag-scope')
-      return scope === 'desktop' && id && id !== active.item.id
+      return (
+        scope === 'desktop' &&
+        id &&
+        id !== active.item.id &&
+        el.getAttribute('data-drag-locked') !== 'true'
+      )
     }) as HTMLElement | undefined
 
     // 落在图标之间的缝隙：停稳 160ms 触发顺滑排序让位，路过缝隙不误挤邻居

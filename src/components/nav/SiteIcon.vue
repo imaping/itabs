@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { Blocks, Image as ImageIcon, Plus, Settings } from 'lucide-vue-next'
+import { getBuiltinShortcut } from '@shared/builtinLinks'
 import { resolveIconImageSrc } from '@shared/icon'
 import { ICON_BG_PALETTE } from '@shared/presets'
 import type { LinkIconConfig } from '@shared/schema'
@@ -14,7 +16,15 @@ const props = defineProps<{
   compact?: boolean
 }>()
 
-const resolvedSrc = computed(() => resolveIconImageSrc(props.icon, props.url))
+const builtinShortcut = computed(() => {
+  if (props.icon.mode === 'upload' || props.icon.mode === 'text') return undefined
+  return getBuiltinShortcut(props.url)
+})
+
+const resolvedSrc = computed(() => {
+  if (builtinShortcut.value) return undefined
+  return resolveIconImageSrc(props.icon, props.url)
+})
 
 // 仅在真实触发加载失败（或会话内已确认失败）时才降级为文字图标，加载中绝不先显示文字图标
 const imgFailed = ref(Boolean(resolvedSrc.value && getIconStatus(resolvedSrc.value) === 'error'))
@@ -24,6 +34,7 @@ watch(resolvedSrc, (nextSrc) => {
 })
 
 const isTextMode = computed(() => {
+  if (builtinShortcut.value) return false
   return props.icon.mode === 'text' || !resolvedSrc.value || imgFailed.value
 })
 
@@ -67,6 +78,9 @@ function pickFallbackColor(seed: string): string {
 
 const resolvedBgColor = computed(() => {
   const configured = props.icon.bgColor?.trim()
+  if (builtinShortcut.value) {
+    return configured || builtinShortcut.value.bgColor
+  }
   if (!isTextMode.value) {
     // 图片模式共用 bgColor（对齐 go.itab.link 的 --icon-bg-color），缺省为干净白底
     return configured || '#ffffff'
@@ -119,9 +133,32 @@ function handleError() {
     class="relative flex shrink-0 items-center justify-center overflow-hidden shadow-md"
     :style="boxStyle"
   >
+    <!-- 内置功能快捷图标（itab://add、itab://store、itab://settings、itab://wallpaper） -->
+    <template v-if="builtinShortcut">
+      <!-- 对齐 go.itab.link add.svg：白底 + 居中 #0092fb 蓝色圆形加号 -->
+      <div
+        v-if="builtinShortcut.key === 'add'"
+        class="flex h-[54%] w-[54%] items-center justify-center rounded-full bg-[#0092fb] text-white"
+      >
+        <Plus class="h-[62%] w-[62%] stroke-[2.8]" />
+      </div>
+      <Blocks
+        v-else-if="builtinShortcut.key === 'store'"
+        class="h-[50%] w-[50%] text-white"
+      />
+      <Settings
+        v-else-if="builtinShortcut.key === 'settings'"
+        class="h-[52%] w-[52%] text-slate-600"
+      />
+      <ImageIcon
+        v-else-if="builtinShortcut.key === 'wallpaper'"
+        class="h-[50%] w-[50%] text-white"
+      />
+    </template>
+
     <!-- 仅纯文字模式或图片真实加载失败降级时才渲染文字图标 -->
     <span
-      v-if="isTextMode"
+      v-else-if="isTextMode"
       class="whitespace-nowrap px-1 font-bold tracking-tight select-none"
       :class="textSizeClass"
     >

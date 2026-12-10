@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { X } from 'lucide-vue-next'
+import { isAddIconItem } from '@shared/builtinLinks'
 import {
   computeGridMetrics,
   getGridSpanClass,
@@ -12,7 +13,6 @@ import type { GridItem } from '@shared/schema'
 import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
-import AddEntryCard from '@/widgets/builtin/add-entry/AddEntryCard.vue'
 import WidgetHost from '@/widgets/WidgetHost.vue'
 import FolderTile from './FolderTile.vue'
 import LinkTile from './LinkTile.vue'
@@ -55,6 +55,7 @@ function getPlaceholderStyle(item: GridItem) {
 
 function onTilePointerDown(item: GridItem, e: PointerEvent) {
   if (!activeGroup.value) return
+  if (isAddIconItem(item)) return
   if ((e.target as HTMLElement | null)?.closest('[data-delete-badge="true"]')) return
   drag.startPointerDown(e, {
     source: 'desktop',
@@ -85,9 +86,11 @@ function onDeleteInEditMode(itemId: string) {
           data-drag-scope="desktop"
           :data-drag-item-id="item.id"
           :data-drag-item-type="item.type"
+          :data-drag-locked="isAddIconItem(item) ? 'true' : undefined"
           class="relative rounded-2xl transition-all duration-200"
           :class="[
             getSpanClass(item),
+            isAddIconItem(item) ? 'hover:z-30' : '',
             drag.mergeTargetId === item.id ? 'will-folder-ring z-10' : '',
             ui.isEditHomeMode && drag.draggedItemId !== item.id
               ? idx % 2 === 0
@@ -144,34 +147,6 @@ function onDeleteInEditMode(itemId: string) {
             </button>
           </div>
         </div>
-
-        <!-- 末尾系统虚拟尾项（复用 AddEntryCard 组件，不落库、右键穿透桌面菜单） -->
-        <button
-          key="__add_tile__"
-          type="button"
-          class="group col-span-1 row-span-1 flex cursor-pointer flex-col items-center justify-start gap-2 rounded-2xl text-center transition"
-          :class="ui.isEditHomeMode ? 'icon-swing' : ''"
-          title="添加图标与小组件"
-          @click.stop="ui.openAddLinkModal('widgets')"
-        >
-          <div
-            class="overflow-hidden shadow-md transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-105"
-            :style="{
-              width: `${iconCfg.size}px`,
-              height: `${iconCfg.size}px`,
-              borderRadius: `${iconCfg.style === 'circle' ? 9999 : iconCfg.radius}px`,
-            }"
-          >
-            <AddEntryCard variant="tail" />
-          </div>
-          <span
-            v-if="iconCfg.showLabel"
-            class="leading-5 text-white/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.75)]"
-            :style="{ fontSize: `${iconCfg.labelSize}px` }"
-          >
-            添加图标
-          </span>
-        </button>
       </TransitionGroup>
     </div>
   </Transition>

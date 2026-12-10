@@ -17,7 +17,7 @@ export const addEntryWidget = defineWidget<AddEntryConfig>({
   accentColor: '#6366f1',
   supportedSizes: ['1x1'],
   defaultSize: '1x1',
-  showInStore: true,
+  showInStore: false,
   createDefaultConfig: () => ({
     defaultTab: 'widgets',
   }),
