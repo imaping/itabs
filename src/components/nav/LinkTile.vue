@@ -2,7 +2,13 @@
 import { computed, ref } from 'vue'
 import { Blocks, Compass } from 'lucide-vue-next'
 import { isAddIconUrl, isBuiltinShortcutUrl } from '@shared/builtinLinks'
-import { computeGridMetrics, getTileVisualHeight, getTileVisualRadius, getTileVisualWidth } from '@shared/grid'
+import {
+  computeGridMetrics,
+  getTilePixelWidth,
+  getTileVisualHeight,
+  getTileVisualRadius,
+  getTileVisualWidth,
+} from '@shared/grid'
 import type { LinkItem } from '@shared/schema'
 import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
@@ -51,6 +57,16 @@ const computedRadius = computed(() => {
 const cardVisualHeight = computed(() => getTileVisualHeight(props.item.size, metrics.value))
 const cardVisualWidth = computed(() => getTileVisualWidth(props.item.size, metrics.value))
 const cardVisualRadius = computed(() => getTileVisualRadius(props.item.size, metrics.value))
+
+// 大图卡对齐 go.itab.link：卡片底色直接取图标底色（缺省纯白），卡内只放放大后的品牌图
+const cardBgColor = computed(() => props.item.icon.bgColor?.trim() || '#ffffff')
+
+// 图标占卡片高度约 78%，横向不得超出单列卡片宽度
+const cardIconSize = computed(() => {
+  const target = Math.round(cardVisualHeight.value * 0.78)
+  const maxWidth = getTilePixelWidth(props.item.size, metrics.value) - 16
+  return Math.max(28, Math.min(target, Math.round(maxWidth)))
+})
 
 const hostLabel = computed(() => {
   if (isBuiltin.value) return '内置快捷入口'
@@ -297,33 +313,24 @@ function onContextMenu(e: MouseEvent) {
     @click="openLink()"
     @contextmenu="onContextMenu"
   >
+    <!-- 对齐 go.itab.link：底色=图标底色的大圆角平面卡，卡内无文案，标题统一由卡外 label 承担 -->
     <div
-      class="glass-tile flex flex-col items-center justify-center gap-2 border border-white/18 bg-slate-900/42 text-white shadow-[0_8px_24px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.14)] transition duration-200 group-hover:-translate-y-0.5 group-hover:border-white/32 group-hover:bg-slate-900/56"
-      :class="item.size === '1x2' ? 'px-1.5 py-3' : 'p-4'"
+      class="flex flex-col items-center justify-center overflow-hidden transition duration-200 group-hover:-translate-y-0.5"
       :style="{
         width: cardVisualWidth,
         height: `${cardVisualHeight}px`,
         borderRadius: `${cardVisualRadius}px`,
+        backgroundColor: cardBgColor,
       }"
     >
       <SiteIcon
         :icon="item.icon"
         :title="item.title"
         :url="item.url"
-        :size-px="item.size === '1x2' ? Math.max(36, Math.round(iconCfg.size * 0.68)) : Math.min(72, Math.round(iconCfg.size * 1.05))"
+        :size-px="cardIconSize"
         :radius-px="computedRadius"
+        flat
       />
-      <div class="w-full px-1">
-        <div class="truncate font-semibold text-white" :class="item.size === '1x2' ? 'text-xs' : 'text-sm'">
-          {{ item.title }}
-        </div>
-        <div
-          v-if="item.size !== '1x2'"
-          class="mt-0.5 line-clamp-2 text-xs text-white/65"
-        >
-          {{ item.description || hostLabel }}
-        </div>
-      </div>
     </div>
     <span
       v-if="iconCfg.showLabel"

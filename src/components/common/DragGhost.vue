@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import {
   computeGridMetrics,
+  getTilePixelWidth,
   getTileVisualHeight,
   getTileVisualRadius,
   getTileVisualWidth,
@@ -30,6 +31,14 @@ const ghostStyle = computed(() => {
 const draggedWidgetDef = computed(() => {
   if (!drag.draggedWidget) return undefined
   return getWidget(drag.draggedWidget.widgetId)
+})
+
+const ghostCardIconSize = computed(() => {
+  const link = drag.draggedLink
+  if (!link) return 28
+  const target = Math.round(getTileVisualHeight(link.size, metrics.value) * 0.78)
+  const maxWidth = getTilePixelWidth(link.size, metrics.value) - 16
+  return Math.max(28, Math.min(target, Math.round(maxWidth)))
 })
 
 const draggedWidgetConfig = computed(() => {
@@ -81,24 +90,25 @@ const draggedWidgetConfig = computed(() => {
         </div>
       </div>
 
-      <!-- 拖拽大卡链接 -->
+      <!-- 拖拽大卡链接：对齐 go.itab.link —— 底色=图标底色，卡内无文案 -->
       <div
         v-else-if="drag.draggedLink"
-        class="glass-tile flex flex-col items-center justify-center gap-2 border border-white/30 bg-slate-900/72 p-4 text-center text-white shadow-[0_18px_36px_rgba(0,0,0,0.45)]"
+        class="flex flex-col items-center justify-center overflow-hidden drop-shadow-[0_18px_36px_rgba(0,0,0,0.45)]"
         :style="{
           width: getTileVisualWidth(drag.draggedLink.size, metrics),
           height: `${getTileVisualHeight(drag.draggedLink.size, metrics)}px`,
           borderRadius: `${getTileVisualRadius(drag.draggedLink.size, metrics)}px`,
+          backgroundColor: drag.draggedLink.icon.bgColor?.trim() || '#ffffff',
         }"
       >
         <SiteIcon
           :icon="drag.draggedLink.icon"
           :title="drag.draggedLink.title"
           :url="drag.draggedLink.url"
-          :size-px="drag.draggedLink.size === '1x2' ? 44 : 64"
+          :size-px="ghostCardIconSize"
           :radius-px="computedRadius"
+          flat
         />
-        <div class="max-w-full truncate text-sm font-semibold">{{ drag.draggedLink.title }}</div>
       </div>
 
       <!-- 拖拽文件夹 -->

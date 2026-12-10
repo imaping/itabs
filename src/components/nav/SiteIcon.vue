@@ -20,6 +20,8 @@ const props = defineProps<{
   sizePx?: number
   radiusPx?: number
   compact?: boolean
+  /** 大图卡场景：与卡片底色同色时不显示独立投影 */
+  flat?: boolean
 }>()
 
 const builtinShortcut = computed(() => {
@@ -99,6 +101,14 @@ const textWeight = computed(() => {
   return weight
 })
 
+// 大尺寸图标（1x2 / 2x2 / 4x2 大图卡）按比例放大文字，避免缩成一个小点
+const textInlineStyle = computed(() => {
+  const px = props.sizePx
+  if (!px || px < 72) return undefined
+  const ratio = textWeight.value >= 6 ? 0.28 : textWeight.value >= 4 ? 0.32 : 0.38
+  return { fontSize: `${Math.round(px * ratio)}px` }
+})
+
 const textSizeClass = computed(() => {
   if (props.compact) {
     return textWeight.value >= 5 ? 'text-[8px]' : 'text-[9px]'
@@ -176,7 +186,8 @@ function handleError() {
 
 <template>
   <div
-    class="relative flex shrink-0 items-center justify-center overflow-hidden shadow-md"
+    class="relative flex shrink-0 items-center justify-center overflow-hidden"
+    :class="flat ? '' : 'shadow-md'"
     :style="boxStyle"
   >
     <!-- 内置功能快捷图标（itab://add、itab://store、itab://settings、itab://wallpaper） -->
@@ -207,6 +218,7 @@ function handleError() {
       v-else-if="isTextMode"
       class="whitespace-nowrap px-1 font-bold tracking-tight select-none"
       :class="textSizeClass"
+      :style="textInlineStyle"
     >
       {{ displayText }}
     </span>
