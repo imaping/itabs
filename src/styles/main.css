@@ -117,6 +117,16 @@ button:focus,
   background: var(--ui-scrollbar-hover);
 }
 
+/* 隐藏滚动条但保留滚轮 / 触控板 / 触摸滚动 */
+.scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}
+
 .glass-panel {
   background: var(--ui-panel-bg);
   color: var(--ui-text);

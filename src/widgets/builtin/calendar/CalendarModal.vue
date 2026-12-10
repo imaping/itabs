@@ -159,7 +159,10 @@ function toggleWeekStart() {
 </script>
 
 <template>
-  <div class="glass-panel flex max-h-[88vh] w-full flex-col overflow-hidden rounded-[inherit]">
+  <div
+    class="glass-panel flex max-h-[88vh] w-full flex-col overflow-hidden rounded-[inherit]"
+    :class="activeTab === 'calendar' ? 'lg:h-[min(700px,88vh)]' : ''"
+  >
     <!-- 顶栏：居中分段切换（对齐 go.itab.link 日历 / 工具） -->
     <header class="ui-border flex items-center justify-between border-b px-5 py-3.5">
       <div class="flex items-center gap-2">
@@ -200,10 +203,16 @@ function toggleWeekStart() {
       </button>
     </header>
 
-    <!-- 视图一：月历 + 右侧老黄历详情 -->
-    <div v-if="activeTab === 'calendar'" class="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-12">
+    <!-- 视图一：月历 + 右侧老黄历详情
+      桌面端高度固定：宜忌条数、彭祖百忌行数会随日期变化，
+      若交给内容撑高，点击非今天日期时弹窗高度会跳动。
+    -->
+    <div
+      v-if="activeTab === 'calendar'"
+      class="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-12 lg:grid-rows-1 lg:overflow-hidden"
+    >
       <!-- 左侧月历区 -->
-      <div class="ui-border flex flex-col p-5 lg:col-span-8 lg:border-r">
+      <div class="ui-border scrollbar-hidden flex min-h-0 flex-col p-5 lg:col-span-8 lg:overflow-y-auto lg:border-r">
         <!-- 工具栏 -->
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-1.5">
@@ -339,7 +348,9 @@ function toggleWeekStart() {
       </div>
 
       <!-- 右侧选中日期与真实老黄历详情 -->
-      <aside class="flex flex-col gap-3.5 overflow-y-auto p-5 lg:col-span-4">
+      <aside
+        class="scrollbar-hidden flex min-h-0 flex-col gap-3.5 overflow-y-auto p-5 lg:col-span-4"
+      >
         <div class="rounded-2xl bg-gradient-to-br from-rose-500 to-red-500 p-4 text-center text-white shadow-lg">
           <div class="text-xs opacity-90">
             {{ selectedDate.getFullYear() }}年{{ selectedDate.getMonth() + 1 }}月 · {{ getWeekdayFull(selectedDate) }}
