@@ -40,7 +40,7 @@ const secondaryFour = computed(() => sortedList.value.slice(1, 5))
 
 <template>
   <div
-    class="relative flex h-full w-full flex-col justify-between overflow-hidden border border-white/18 text-white"
+    class="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[inherit] text-white"
     :style="{ background: themeInfo.background }"
   >
     <!-- 星空月球装饰（lunar-night 主题专属，复刻 go.itab.link 纪念日卡片氛围） -->

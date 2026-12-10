@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Calculator, ChevronDown, Clock, Search, SlidersHorizontal, X } from 'lucide-vue-next'
+import SearchEngineIcon from './SearchEngineIcon.vue'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { api } from '@/utils/api'
@@ -48,6 +49,15 @@ function clearHistory() {
 const searchCfg = computed(() => workspace.settings.search)
 const currentEngine = computed(() => workspace.currentEngine)
 const mathResult = computed(() => evaluateQuickMath(query.value))
+const hovered = ref(false)
+
+const searchBgOpacity = computed(() => {
+  const base = Math.min(0.88, Math.max(0.2, searchCfg.value.opacity))
+  if (focused.value || hovered.value || showEngineMenu.value) {
+    return Math.min(0.9, Math.max(0.7, base + 0.18))
+  }
+  return base
+})
 
 const dropdownItems = computed(() => {
   if (!query.value.trim()) {
@@ -170,35 +180,30 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="searchCfg.show" ref="containerRef" class="relative z-20 mx-auto w-full max-w-[620px]">
-    <!-- 搜索框主体：自动响应浅色/深色主题 -->
+  <div v-if="searchCfg.show" ref="containerRef" class="relative z-20 mx-auto w-full max-w-[600px]">
+    <!-- 搜索框主体：复刻 go.itab.link 无白边极淡描边、左右 50px 对称图标按钮 -->
     <div
-      class="flex items-center border shadow-[0_10px_32px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.26)] backdrop-blur-2xl transition-all duration-200"
-      :class="focused ? 'ring-2' : ''"
+      class="flex items-center overflow-hidden border-[1.2px] shadow-[0_4px_18px_rgba(0,0,0,0.12)] backdrop-blur-md transition-colors duration-200"
       :style="{
         height: `${searchCfg.height}px`,
         borderRadius: `${searchCfg.radius}px`,
-        backgroundColor: `rgba(var(--ui-search-bg), ${Math.min(0.88, Math.max(0.32, searchCfg.opacity))})`,
-        borderColor: focused ? 'var(--accent-color)' : 'var(--ui-search-border)',
+        backgroundColor: `rgba(var(--ui-search-bg), ${searchBgOpacity})`,
+        borderColor: 'var(--ui-search-border)',
         color: 'var(--ui-search-text)',
-        '--tw-ring-color': 'var(--accent-ring)',
       }"
+      @mouseenter="hovered = true"
+      @mouseleave="hovered = false"
     >
-      <!-- 左侧搜索引擎切换器 -->
+      <!-- 左侧搜索引擎切换器（固定 50px 宽，居中 20px 真实品牌图标 + 微弱小箭头） -->
       <button
         type="button"
-        class="ml-1.5 flex h-[calc(100%-10px)] shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition hover:bg-black/8 dark:hover:bg-white/12"
-        title="点击切换搜索引擎，或在输入框按 Tab 快速轮换"
+        class="relative flex h-full w-[50px] shrink-0 cursor-pointer items-center justify-center transition hover:bg-black/6 dark:hover:bg-white/10"
+        :title="`当前搜索引擎：${currentEngine.name}（点击切换，或在输入框按 Tab 快速轮换）`"
+        aria-label="切换搜索引擎"
         @click="showEngineMenu = !showEngineMenu"
       >
-        <span
-          class="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold text-white shadow-sm"
-          :style="{ backgroundColor: currentEngine.color || 'var(--accent-color)' }"
-        >
-          {{ currentEngine.shortLabel || currentEngine.name.slice(0, 1) }}
-        </span>
-        <span class="hidden sm:inline">{{ currentEngine.name }}</span>
-        <ChevronDown class="h-3.5 w-3.5 opacity-60" />
+        <SearchEngineIcon :engine="currentEngine" :size="20" />
+        <ChevronDown class="absolute right-1 bottom-2 h-2.5 w-2.5 opacity-35" />
       </button>
 
       <!-- 输入框 -->
@@ -206,8 +211,8 @@ onUnmounted(() => {
         ref="inputRef"
         v-model="query"
         type="text"
-        class="h-full flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-[color:var(--ui-search-placeholder)]"
-        :placeholder="`使用 ${currentEngine.name} 搜索...（Tab 切换引擎 / Ctrl+K 搜书签）`"
+        class="h-full flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-[color:var(--ui-search-placeholder)]"
+        placeholder="输入搜索内容"
         @focus="focused = true; showEngineMenu = false"
         @keydown="onKeyDown"
       />
@@ -217,44 +222,39 @@ onUnmounted(() => {
         v-if="query"
         type="button"
         aria-label="清空搜索词"
-        class="flex h-8 w-8 items-center justify-center rounded-full opacity-60 transition hover:bg-black/8 hover:opacity-100 dark:hover:bg-white/10"
+        class="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full opacity-55 transition hover:bg-black/8 hover:opacity-100 dark:hover:bg-white/10"
         @click="query = ''; inputRef?.focus()"
       >
-        <X class="h-4 w-4" />
+        <X class="h-3.5 w-3.5" />
       </button>
 
-      <!-- 搜索按钮 -->
+      <!-- 右侧搜索按钮（固定 50px 宽，与左侧严格对称） -->
       <button
         type="button"
         aria-label="执行搜索"
-        class="mr-1.5 flex h-[calc(100%-10px)] w-10 items-center justify-center rounded-full opacity-75 transition hover:bg-black/8 hover:opacity-100 dark:hover:bg-white/15"
+        class="flex h-full w-[50px] shrink-0 cursor-pointer items-center justify-center opacity-70 transition hover:bg-black/6 hover:opacity-100 dark:hover:bg-white/10"
         title="搜索"
         @click="executeSearch()"
       >
-        <Search class="h-4.5 w-4.5" />
+        <Search class="h-[18px] w-[18px]" />
       </button>
     </div>
 
-    <!-- 搜索引擎下拉列表 -->
+    <!-- 搜索引擎下拉列表（使用真实品牌图标，紧凑卡片） -->
     <div
       v-if="showEngineMenu"
-      class="glass-panel absolute top-[calc(100%+10px)] left-0 w-72 rounded-2xl p-2 shadow-2xl"
+      class="glass-panel absolute top-[calc(100%+8px)] left-0 w-72 rounded-2xl p-2 shadow-2xl"
     >
       <div class="grid grid-cols-2 gap-1.5">
         <button
           v-for="engine in workspace.enabledEngines"
           :key="engine.id"
           type="button"
-          class="flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition"
-          :class="engine.id === currentEngine.id ? 'ui-btn-accent font-medium' : 'ui-btn-secondary bg-transparent'"
+          class="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition"
+          :class="engine.id === currentEngine.id ? 'ui-accent-soft ui-text border font-medium' : 'ui-btn-secondary border border-transparent bg-transparent'"
           @click="workspace.selectSearchEngine(engine.id); showEngineMenu = false; inputRef?.focus()"
         >
-          <span
-            class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold text-white"
-            :style="{ backgroundColor: engine.color || 'var(--accent-color)' }"
-          >
-            {{ engine.shortLabel || engine.name.slice(0, 1) }}
-          </span>
+          <SearchEngineIcon :engine="engine" :size="18" />
           <span class="truncate">{{ engine.name }}</span>
         </button>
       </div>

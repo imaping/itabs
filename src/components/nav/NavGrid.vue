@@ -30,8 +30,8 @@ const metrics = computed(() => computeGridMetrics(iconCfg.value))
 
 const gridStyle = computed(() => ({
   maxWidth: `${iconCfg.value.maxWidth}px`,
-  columnGap: `${metrics.value.gap}px`,
-  rowGap: `${metrics.value.rowGap}px`,
+  columnGap: `${metrics.value.gapX}px`,
+  rowGap: `${metrics.value.gapY}px`,
   gridTemplateColumns: `repeat(auto-fit, ${metrics.value.cellWidth}px)`,
   gridAutoRows: `${metrics.value.cellHeight}px`,
   justifyContent: 'center',
@@ -77,7 +77,7 @@ function onDeleteInEditMode(itemId: string) {
       <TransitionGroup
         tag="section"
         name="grid-move"
-        class="mx-auto grid w-full grid-flow-dense pb-12"
+        class="mx-auto grid w-full grid-flow-dense pt-[2vh] pb-[120px]"
         :style="gridStyle"
       >
         <div
@@ -140,7 +140,7 @@ function onDeleteInEditMode(itemId: string) {
               type="button"
               data-delete-badge="true"
               aria-label="删除项目"
-              class="absolute -top-1.5 right-1.5 z-20 flex h-5.5 w-5.5 items-center justify-center rounded-full border border-white/30 bg-slate-900/75 text-white shadow-md backdrop-blur-md transition hover:scale-110 hover:bg-rose-500"
+              class="absolute -top-2 -right-2 z-20 flex h-5.5 w-5.5 items-center justify-center rounded-full border border-white/30 bg-slate-900/75 text-white shadow-md backdrop-blur-md transition hover:scale-110 hover:bg-rose-500"
               @click.stop="onDeleteInEditMode(item.id)"
             >
               <X class="h-3.5 w-3.5" />

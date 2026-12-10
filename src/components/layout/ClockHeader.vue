@@ -66,13 +66,13 @@ const fontFamilyCss = computed(() => {
         fontSize: `${clockCfg.fontSize}px`,
         fontFamily: fontFamilyCss,
         fontWeight: clockCfg.bold ? 700 : 400,
-        lineHeight: 1.05,
+        lineHeight: 1,
       }"
       @click.stop="workspace.toggleLayoutMode()"
     >
       {{ timeText }}
     </button>
-    <p v-if="dateLine" class="mt-1.5 text-sm font-medium tracking-wide text-white/85">
+    <p v-if="dateLine" class="mt-0.5 text-sm font-normal tracking-wide text-white/90">
       {{ dateLine }}
     </p>
   </header>

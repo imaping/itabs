@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { computeGridMetrics, getTileVisualHeight } from '@shared/grid'
 import type { FolderItem } from '@shared/schema'
 import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
@@ -16,12 +17,9 @@ const ui = useUiStore()
 const workspace = useWorkspaceStore()
 
 const iconCfg = computed(() => workspace.settings.icon)
+const metrics = computed(() => computeGridMetrics(iconCfg.value))
 const previewLinks = computed(() => props.item.children.slice(0, 9))
-
-const rowGap = computed(() => Math.max(12, Math.round(iconCfg.value.gap * 0.85)))
-const labelArea = computed(() => (iconCfg.value.showLabel ? 28 : 0))
-const cellHeight = computed(() => iconCfg.value.size + labelArea.value)
-const folder2x2Height = computed(() => cellHeight.value + rowGap.value + iconCfg.value.size)
+const folder2x2Height = computed(() => getTileVisualHeight('2x2', metrics.value))
 
 function handleOpen() {
   if (drag.shouldSuppressClick()) return
@@ -76,7 +74,7 @@ function onContextMenu(e: MouseEvent) {
 <template>
   <button
     type="button"
-    class="group flex h-full w-full cursor-pointer flex-col items-center justify-start gap-2 rounded-2xl text-center transition"
+    class="group relative flex h-full w-full cursor-pointer items-center justify-center text-center transition"
     :style="{ opacity: iconCfg.opacity }"
     :title="`${item.title}（${item.children.length} 个网址）`"
     @click="handleOpen"
@@ -119,8 +117,11 @@ function onContextMenu(e: MouseEvent) {
 
     <span
       v-if="iconCfg.showLabel"
-      class="w-full truncate px-0.5 leading-5 font-medium text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.75)]"
-      :style="{ fontSize: `${iconCfg.labelSize}px` }"
+      class="app-item-label pointer-events-none px-0.5 font-normal text-white"
+      :style="{
+        width: `calc(100% + ${metrics.gapX}px)`,
+        fontSize: `${iconCfg.labelSize}px`,
+      }"
     >
       {{ item.title }}
     </span>

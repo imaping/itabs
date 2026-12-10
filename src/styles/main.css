@@ -21,8 +21,8 @@
   --ui-scrollbar-hover: rgba(15, 23, 42, 0.34);
   --ui-search-bg: 255, 255, 255;
   --ui-search-text: #0f172a;
-  --ui-search-placeholder: rgba(15, 23, 42, 0.5);
-  --ui-search-border: rgba(255, 255, 255, 0.72);
+  --ui-search-placeholder: rgba(15, 23, 42, 0.54);
+  --ui-search-border: rgba(15, 23, 42, 0.08);
 }
 
 html.dark {
@@ -40,8 +40,8 @@ html.dark {
   --ui-scrollbar-hover: rgba(255, 255, 255, 0.38);
   --ui-search-bg: 15, 23, 42;
   --ui-search-text: #ffffff;
-  --ui-search-placeholder: rgba(255, 255, 255, 0.55);
-  --ui-search-border: rgba(255, 255, 255, 0.24);
+  --ui-search-placeholder: rgba(255, 255, 255, 0.56);
+  --ui-search-border: rgba(255, 255, 255, 0.08);
 }
 
 * {
@@ -245,6 +245,52 @@ input[type="checkbox"] {
 
 .icon-swing-alt {
   animation: icon-swing-b 0.3s ease-in-out infinite;
+}
+
+/* ===== 复刻 go.itab.link 顶部响应式留白 ===== */
+.app-header-spacer {
+  height: 3vh;
+  flex-shrink: 0;
+  transition: height 0.2s ease;
+}
+
+@media screen and (min-height: 768px) {
+  .app-header-spacer {
+    height: 6vh;
+  }
+}
+
+@media screen and (min-height: 1280px) {
+  .app-header-spacer {
+    height: 11vh;
+  }
+}
+
+@media screen and (min-height: 1560px) {
+  .app-header-spacer {
+    height: 15vh;
+  }
+}
+
+@media screen and (min-height: 2000px) {
+  .app-header-spacer {
+    height: 18vh;
+  }
+}
+
+/* 图标标题：对齐 go.itab.link 绝对定位悬浮于图标底边下方，并向左右间隙借位 */
+.app-item-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding-top: 6px;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.78));
 }
 
 /* ===== 整屏垂直滑动切组动画 ===== */

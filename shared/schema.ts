@@ -95,6 +95,35 @@ export const WallpaperConfigSchema = z.preprocess((input) => {
 }, RawWallpaperConfigSchema)
 export type WallpaperConfig = z.infer<typeof RawWallpaperConfigSchema>
 
+const RawIconConfigSchema = z.object({
+  style: z.enum(['rounded', 'circle']).default('rounded'),
+  size: z.number().min(44).max(96).default(60),
+  radius: z.number().min(0).max(48).default(18),
+  gap: z.number().min(10).max(64).default(30),
+  gapX: z.number().min(10).max(64).default(30),
+  gapY: z.number().min(16).max(64).default(30),
+  gapSync: z.boolean().default(true),
+  opacity: z.number().min(0.4).max(1).default(1),
+  showLabel: z.boolean().default(true),
+  labelSize: z.number().min(11).max(16).default(12),
+  maxWidth: z.number().min(760).max(1800).default(1350),
+  openInNewTab: z.boolean().default(true),
+})
+
+// 兼容旧版仅配置单一 gap 的缓存/备份：自动平滑映射到 gapX / gapY
+const IconConfigSchema = z.preprocess((input) => {
+  if (input && typeof input === 'object') {
+    const obj = input as Record<string, unknown>
+    const legacyGap = typeof obj.gap === 'number' ? obj.gap : undefined
+    return {
+      ...obj,
+      gapX: obj.gapX ?? legacyGap,
+      gapY: obj.gapY ?? (legacyGap !== undefined ? Math.max(16, legacyGap) : undefined),
+    }
+  }
+  return input
+}, RawIconConfigSchema)
+
 export const SettingsSchema = z.object({
   theme: z.enum(['light', 'dark', 'system']).default('dark'),
   accentColor: z.string().max(32).default('#6366f1'),
@@ -115,30 +144,20 @@ export const SettingsSchema = z.object({
     showLunar: z.boolean().default(true),
     hour24: z.boolean().default(true),
     showSeconds: z.boolean().default(false),
-    fontSize: z.number().min(36).max(120).default(72),
+    fontSize: z.number().min(36).max(120).default(70),
     fontFamily: z.string().max(64).default('system'),
     bold: z.boolean().default(false),
   }),
   search: z.object({
     show: z.boolean().default(true),
-    height: z.number().min(38).max(60).default(48),
-    radius: z.number().min(8).max(32).default(24),
-    opacity: z.number().min(0.15).max(1).default(0.45),
+    height: z.number().min(36).max(60).default(46),
+    radius: z.number().min(8).max(32).default(23),
+    opacity: z.number().min(0.15).max(1).default(0.5),
     openInNewTab: z.boolean().default(true),
     showSuggest: z.boolean().default(true),
     showHistory: z.boolean().default(true),
   }),
-  icon: z.object({
-    style: z.enum(['rounded', 'circle']).default('rounded'),
-    size: z.number().min(52).max(96).default(64),
-    radius: z.number().min(0).max(32).default(18),
-    gap: z.number().min(12).max(48).default(24),
-    opacity: z.number().min(0.4).max(1).default(1),
-    showLabel: z.boolean().default(true),
-    labelSize: z.number().min(11).max(16).default(12),
-    maxWidth: z.number().min(760).max(1600).default(1180),
-    openInNewTab: z.boolean().default(true),
-  }),
+  icon: IconConfigSchema,
   wallpaper: WallpaperConfigSchema,
 })
 export type Settings = z.infer<typeof SettingsSchema>

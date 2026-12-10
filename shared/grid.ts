@@ -20,40 +20,44 @@ export function getGridSpanClass(size: GridSize): string {
 export interface GridMetrics {
   iconSize: number
   gap: number
+  gapX: number
+  gapY: number
   rowGap: number
-  labelArea: number
   cellWidth: number
   cellHeight: number
   radius: number
   isCircle: boolean
 }
 
+/**
+ * 复刻 go.itab.link 网格度量模型：
+ * - 单格轨道严格等于 iconSize × iconSize（不附加多余边距）
+ * - gapX 控制列间距（左右），gapY 控制行间距（上下），标题绝对定位悬浮于图标底边下方
+ */
 export function computeGridMetrics(iconCfg: Settings['icon']): GridMetrics {
   const iconSize = iconCfg.size
-  const gap = iconCfg.gap
-  const rowGap = Math.max(12, Math.round(gap * 0.85))
-  const labelArea = iconCfg.showLabel ? 28 : 0
-  const cellWidth = iconSize + 24
-  const cellHeight = iconSize + labelArea
+  const gapX = iconCfg.gapX ?? iconCfg.gap ?? 30
+  const gapY = iconCfg.gapY ?? iconCfg.gap ?? 30
   return {
     iconSize,
-    gap,
-    rowGap,
-    labelArea,
-    cellWidth,
-    cellHeight,
+    gap: gapX,
+    gapX,
+    gapY,
+    rowGap: gapY,
+    cellWidth: iconSize,
+    cellHeight: iconSize,
     radius: iconCfg.radius,
     isCircle: iconCfg.style === 'circle',
   }
 }
 
 /**
- * 计算卡片视觉主体高度（严格与同排 1x1 图标底边对齐，留出底部标题区）
+ * 计算卡片视觉主体高度（严格对齐 CSS Grid 跨行轨道高度：rows * iconSize + (rows - 1) * gapY）
  */
 export function getTileVisualHeight(size: GridSize, metrics: GridMetrics): number {
   const { rows } = GRID_SIZE_META[size] ?? { rows: 1 }
   if (rows <= 1) return metrics.iconSize
-  return metrics.cellHeight * (rows - 1) + metrics.rowGap * (rows - 1) + metrics.iconSize
+  return metrics.iconSize * rows + metrics.gapY * (rows - 1)
 }
 
 /**
@@ -71,7 +75,7 @@ export function getTileVisualWidth(size: GridSize, metrics: GridMetrics): string
 export function getTilePixelWidth(size: GridSize, metrics: GridMetrics): number {
   const { cols } = GRID_SIZE_META[size] ?? { cols: 1 }
   if (cols <= 1) return metrics.iconSize
-  return metrics.cellWidth * cols + metrics.gap * (cols - 1)
+  return metrics.iconSize * cols + metrics.gapX * (cols - 1)
 }
 
 /**

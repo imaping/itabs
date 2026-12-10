@@ -252,10 +252,10 @@ export const useDragStore = defineStore('drag', () => {
       return
     }
 
-    // 宽容的图标本体合并区（覆盖整个图标本体中心，避免真人拖动难对准）
+    // 宽容的图标本体合并区（网格轨道与图标等大，取居中合并区）
     const inMergeZone =
       targetType === 'folder' ||
-      (targetType === 'link' && relX >= 0.16 && relX <= 0.84 && relY >= 0.04 && relY <= 0.82)
+      (targetType === 'link' && relX >= 0.16 && relX <= 0.84 && relY >= 0.14 && relY <= 0.86)
 
     if (inMergeZone) {
       // 一旦滑入图标本体，立刻取消边缘让位计时，确保目标稳稳不动、绝不被挤跑！

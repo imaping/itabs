@@ -23,6 +23,7 @@ import {
 } from 'lucide-vue-next'
 import { ACCENT_COLORS, CLOCK_FONTS } from '@shared/presets'
 import type { BackupModuleKey } from '@shared/schema'
+import SearchEngineIcon from '@/components/layout/SearchEngineIcon.vue'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 
@@ -424,8 +425,8 @@ function formatTime(ts: number): string {
                   </div>
                   <input
                     type="range"
-                    min="52"
-                    max="92"
+                    min="44"
+                    max="96"
                     :value="workspace.settings.icon.size"
                     class="w-full"
                     @input="workspace.updateSettings((s) => { s.icon.size = Number(($event.target as HTMLInputElement).value) })"
@@ -440,25 +441,70 @@ function formatTime(ts: number): string {
                   <input
                     type="range"
                     min="0"
-                    max="32"
+                    max="48"
                     :value="workspace.settings.icon.radius"
                     class="w-full"
                     @input="workspace.updateSettings((s) => { s.icon.radius = Number(($event.target as HTMLInputElement).value) })"
                   />
                 </label>
 
+                <!-- 复刻 go.itab.link：列间距 / 行间距独立调节 + 行列同步开关 -->
+                <label class="flex items-center justify-between pt-0.5">
+                  <span class="ui-text-secondary">行列间距同步</span>
+                  <input
+                    type="checkbox"
+                    class="h-4 w-4"
+                    :checked="workspace.settings.icon.gapSync"
+                    @change="
+                      workspace.updateSettings((s) => {
+                        s.icon.gapSync = ($event.target as HTMLInputElement).checked
+                        if (s.icon.gapSync) {
+                          s.icon.gapY = Math.max(16, s.icon.gapX)
+                          s.icon.gap = s.icon.gapX
+                        }
+                      })
+                    "
+                  />
+                </label>
+
                 <label class="block space-y-1.5">
                   <div class="ui-text-secondary flex justify-between">
-                    <span>网格间距</span>
-                    <span>{{ workspace.settings.icon.gap }} px</span>
+                    <span>{{ workspace.settings.icon.gapSync ? '图标间距（行列同步）' : '列间距（左右）' }}</span>
+                    <span>{{ workspace.settings.icon.gapX }} px</span>
                   </div>
                   <input
                     type="range"
-                    min="12"
-                    max="44"
-                    :value="workspace.settings.icon.gap"
+                    :min="workspace.settings.icon.gapSync ? 16 : 10"
+                    max="64"
+                    :value="workspace.settings.icon.gapX"
                     class="w-full"
-                    @input="workspace.updateSettings((s) => { s.icon.gap = Number(($event.target as HTMLInputElement).value) })"
+                    @input="
+                      workspace.updateSettings((s) => {
+                        const val = Number(($event.target as HTMLInputElement).value)
+                        s.icon.gapX = val
+                        s.icon.gap = val
+                        if (s.icon.gapSync) s.icon.gapY = Math.max(16, val)
+                      })
+                    "
+                  />
+                </label>
+
+                <label v-if="!workspace.settings.icon.gapSync" class="block space-y-1.5">
+                  <div class="ui-text-secondary flex justify-between">
+                    <span>行间距（上下）</span>
+                    <span>{{ workspace.settings.icon.gapY }} px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="16"
+                    max="64"
+                    :value="workspace.settings.icon.gapY"
+                    class="w-full"
+                    @input="
+                      workspace.updateSettings((s) => {
+                        s.icon.gapY = Number(($event.target as HTMLInputElement).value)
+                      })
+                    "
                   />
                 </label>
 
@@ -470,7 +516,7 @@ function formatTime(ts: number): string {
                   <input
                     type="range"
                     min="760"
-                    max="1560"
+                    max="1800"
                     step="20"
                     :value="workspace.settings.icon.maxWidth"
                     class="w-full"
@@ -659,6 +705,51 @@ function formatTime(ts: number): string {
                     @change="workspace.updateSettings((s) => { s.search.showSuggest = ($event.target as HTMLInputElement).checked })"
                   />
                 </label>
+
+                <label class="block space-y-1.5 pt-1">
+                  <div class="ui-text-secondary flex justify-between">
+                    <span>搜索栏高度</span>
+                    <span>{{ workspace.settings.search.height }} px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="36"
+                    max="60"
+                    :value="workspace.settings.search.height"
+                    class="w-full"
+                    @input="workspace.updateSettings((s) => { s.search.height = Number(($event.target as HTMLInputElement).value) })"
+                  />
+                </label>
+
+                <label class="block space-y-1.5">
+                  <div class="ui-text-secondary flex justify-between">
+                    <span>搜索栏圆角</span>
+                    <span>{{ workspace.settings.search.radius }} px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="8"
+                    max="32"
+                    :value="workspace.settings.search.radius"
+                    class="w-full"
+                    @input="workspace.updateSettings((s) => { s.search.radius = Number(($event.target as HTMLInputElement).value) })"
+                  />
+                </label>
+
+                <label class="block space-y-1.5">
+                  <div class="ui-text-secondary flex justify-between">
+                    <span>搜索栏透明度</span>
+                    <span>{{ Math.round(workspace.settings.search.opacity * 100) }} %</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="20"
+                    max="90"
+                    :value="Math.round(workspace.settings.search.opacity * 100)"
+                    class="w-full"
+                    @input="workspace.updateSettings((s) => { s.search.opacity = Number(($event.target as HTMLInputElement).value) / 100 })"
+                  />
+                </label>
               </section>
 
               <section class="ui-surface space-y-2.5 rounded-2xl p-4">
@@ -676,6 +767,7 @@ function formatTime(ts: number): string {
                         :checked="engine.enabled"
                         @change="workspace.toggleSearchEngine(engine.id)"
                       />
+                      <SearchEngineIcon :engine="engine" :size="15" />
                       <span class="truncate">{{ engine.name }}</span>
                     </label>
                     <button

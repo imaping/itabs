@@ -291,11 +291,14 @@ onUnmounted(() => {
       >
         <div
           class="mx-auto flex w-full flex-1 flex-col items-center"
-          :class="isMinimal ? 'justify-center gap-8 pb-16' : 'pt-10 sm:pt-12'"
+          :class="isMinimal ? 'justify-center gap-8 pb-16' : ''"
         >
+          <!-- 复刻 go.itab.link 随屏幕高度自适应的顶部留白 -->
+          <div v-if="!isMinimal" class="app-header-spacer" />
+
           <ClockHeader />
 
-          <div class="mt-6 w-full" :class="isMinimal ? 'mt-0' : 'mb-9'">
+          <div class="w-full" :class="isMinimal ? 'mt-0' : 'mt-[3vh] mb-[20px]'">
             <SearchBar />
           </div>
 

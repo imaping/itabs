@@ -107,15 +107,15 @@ const miniMonthCells = computed(() => {
   <!-- 2x2 经典台历（高度对齐 go.itab.link） -->
   <div
     v-else-if="size === '2x2'"
-    class="flex h-full w-full flex-col overflow-hidden bg-white text-center text-slate-900"
+    class="flex h-full w-full flex-col overflow-hidden rounded-[inherit] bg-white text-center text-slate-900"
   >
-    <div class="flex h-9 shrink-0 items-center justify-center bg-gradient-to-r from-rose-500 to-red-500 text-xs font-semibold tracking-wide text-white">
+    <div class="flex h-[22%] min-h-[28px] max-h-[34px] shrink-0 items-center justify-center bg-gradient-to-r from-rose-500 to-red-500 text-xs font-semibold tracking-wide text-white">
       {{ year }}年{{ month }}月
     </div>
-    <div class="flex flex-1 flex-col items-center justify-center px-2 py-1.5">
-      <div class="text-5xl font-bold leading-none tracking-tight text-slate-900">{{ day }}</div>
-      <div class="mt-2 text-[11px] text-slate-400">第{{ dayOfYear }}天 第{{ weekNum }}周</div>
-      <div class="mt-0.5 flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-600">
+    <div class="flex flex-1 flex-col items-center justify-center px-2 pt-1.5 pb-2.5">
+      <div class="text-[42px] font-bold leading-none tracking-tight text-slate-900">{{ day }}</div>
+      <div class="mt-1.5 text-[11px] leading-tight text-slate-400">第{{ dayOfYear }}天 第{{ weekNum }}周</div>
+      <div class="mt-1 flex items-center justify-center gap-1.5 text-[11px] leading-tight font-medium text-slate-600">
         <span :class="todayCell.highlightSub ? 'text-rose-500' : ''">
           {{ todayCell.festival || todayCell.solarTerm || todayCell.lunarFull }}
         </span>

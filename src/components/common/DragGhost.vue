@@ -106,11 +106,11 @@ const draggedWidgetConfig = computed(() => {
         v-else-if="drag.draggedFolder"
         class="glass-tile grid grid-cols-3 grid-rows-3 border border-white/35 bg-white/24 shadow-[0_18px_36px_rgba(0,0,0,0.45)]"
         :style="{
-          width: `${iconCfg.size}px`,
-          height: `${iconCfg.size}px`,
-          borderRadius: `${iconCfg.radius}px`,
-          padding: '6px',
-          gap: '4px',
+          width: getTileVisualWidth(drag.draggedFolder.size, metrics),
+          height: `${getTileVisualHeight(drag.draggedFolder.size, metrics)}px`,
+          borderRadius: `${drag.draggedFolder.size === '2x2' ? Math.max(20, iconCfg.radius) : iconCfg.radius}px`,
+          padding: drag.draggedFolder.size === '2x2' ? '12px' : '6px',
+          gap: drag.draggedFolder.size === '2x2' ? '8px' : '4px',
         }"
       >
         <div

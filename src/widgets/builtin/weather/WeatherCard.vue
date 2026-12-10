@@ -75,7 +75,7 @@ watch(
 
 <template>
   <div
-    class="relative flex h-full w-full flex-col justify-between overflow-hidden border border-white/18 text-white"
+    class="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[inherit] text-white"
     :style="{ background: codeInfo.gradient }"
   >
     <!-- 顶部高光柔层 -->
@@ -146,7 +146,7 @@ watch(
     <!-- 2x2 标准天气卡（对齐 go.itab.link） -->
     <div
       v-else-if="size === '2x2'"
-      class="relative z-10 flex h-full w-full flex-col justify-between p-3.5"
+      class="relative z-10 flex h-full w-full flex-col justify-between px-3.5 py-3"
     >
       <div class="flex items-start justify-between gap-1">
         <div class="min-w-0">

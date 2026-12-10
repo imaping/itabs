@@ -165,7 +165,7 @@ function onContextMenu(e: MouseEvent) {
 
 <template>
   <div
-    class="group flex h-full w-full cursor-pointer flex-col items-center justify-start gap-2 text-left transition select-none"
+    class="group relative flex h-full w-full cursor-pointer items-center justify-center text-left transition select-none"
     :style="{ opacity: iconCfg.opacity }"
     role="button"
     tabindex="0"
@@ -197,7 +197,7 @@ function onContextMenu(e: MouseEvent) {
       <!-- 未知或未安装组件降级兜底卡片 -->
       <div
         v-else
-        class="glass-tile flex h-full w-full flex-col items-center justify-center gap-1.5 border border-white/20 bg-slate-900/55 p-3 text-center text-white/80"
+        class="glass-tile flex h-full w-full flex-col items-center justify-center gap-1.5 rounded-[inherit] border border-white/20 bg-slate-900/55 p-3 text-center text-white/80"
       >
         <AlertTriangle class="h-5 w-5 text-amber-400" />
         <span class="truncate text-xs font-medium">未注册组件</span>
@@ -205,11 +205,14 @@ function onContextMenu(e: MouseEvent) {
       </div>
     </div>
 
-    <!-- 底部标题标签 -->
+    <!-- 底部标题标签（对齐 go.itab.link 绝对定位借宽悬浮） -->
     <span
       v-if="shouldShowLabel"
-      class="w-full truncate px-0.5 text-center leading-5 font-medium text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.75)]"
-      :style="{ fontSize: `${iconCfg.labelSize}px` }"
+      class="app-item-label pointer-events-none px-0.5 font-normal text-white"
+      :style="{
+        width: `calc(100% + ${metrics.gapX}px)`,
+        fontSize: `${iconCfg.labelSize}px`,
+      }"
     >
       {{ displayLabel }}
     </span>
