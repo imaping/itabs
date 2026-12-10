@@ -9,6 +9,7 @@ import {
   Search,
   Settings,
 } from 'lucide-vue-next'
+import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { isExtensionRuntime } from '@/utils/extension'
@@ -16,9 +17,17 @@ import { resolveGroupIcon } from '@/utils/icons'
 
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
+const drag = useDragStore()
 const isExt = isExtensionRuntime()
 
 const sidebarCfg = computed(() => workspace.settings.sidebar)
+// 拖拽图标时强制展示侧边栏（即使开启了自动隐藏），保证能拖到其它分组
+const autoHideClass = computed(() => {
+  if (!sidebarCfg.value.autoHide || drag.isDragging) return ''
+  return sidebarCfg.value.position === 'right'
+    ? 'pointer-events-none translate-x-full opacity-0 group-hover/sidebar-wrap:pointer-events-auto group-hover/sidebar-wrap:translate-x-0 group-hover/sidebar-wrap:opacity-100'
+    : 'pointer-events-none -translate-x-full opacity-0 group-hover/sidebar-wrap:pointer-events-auto group-hover/sidebar-wrap:translate-x-0 group-hover/sidebar-wrap:opacity-100'
+})
 const draggedIndex = ref<number | null>(null)
 const dragOverIndex = ref<number | null>(null)
 
@@ -93,8 +102,8 @@ const storageTooltip = computed(() => {
 <template>
   <!-- 外层透明边缘感应热区：自动隐藏时仅保留 12px 完全透明触发带，侧边栏本体彻底移出屏幕无残留 -->
   <div
-    class="group/sidebar-wrap fixed top-0 bottom-0 z-30"
-    :class="sidebarCfg.position === 'right' ? 'right-0' : 'left-0'"
+    class="group/sidebar-wrap fixed top-0 bottom-0"
+    :class="[sidebarCfg.position === 'right' ? 'right-0' : 'left-0', drag.isDragging ? 'z-[60]' : 'z-30']"
     :style="{ width: sidebarCfg.autoHide ? '12px' : `${sidebarCfg.width}px` }"
   >
     <aside
@@ -103,11 +112,7 @@ const storageTooltip = computed(() => {
         sidebarCfg.position === 'right'
           ? 'right-0 border-l border-white/10'
           : 'left-0 border-r border-white/10',
-        sidebarCfg.autoHide
-          ? sidebarCfg.position === 'right'
-            ? 'pointer-events-none translate-x-full opacity-0 group-hover/sidebar-wrap:pointer-events-auto group-hover/sidebar-wrap:translate-x-0 group-hover/sidebar-wrap:opacity-100'
-            : 'pointer-events-none -translate-x-full opacity-0 group-hover/sidebar-wrap:pointer-events-auto group-hover/sidebar-wrap:translate-x-0 group-hover/sidebar-wrap:opacity-100'
-          : '',
+        autoHideClass,
       ]"
       :style="{
         width: `${sidebarCfg.width}px`,
@@ -136,14 +141,20 @@ const storageTooltip = computed(() => {
         :key="group.id"
         type="button"
         draggable="true"
+        :data-group-drop-id="group.id"
         class="relative flex w-full min-w-[46px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 transition"
         :class="[
           ui.activeGroupId === group.id
             ? 'bg-white/22 text-white shadow-sm'
             : 'text-white/65 hover:bg-white/10 hover:text-white',
           dragOverIndex === index ? 'ring-2 ring-indigo-400' : '',
+          drag.dropGroupId === group.id
+            ? 'scale-110 bg-white/30 text-white shadow-lg ring-2 ring-[var(--accent-color)]'
+            : '',
         ]"
-        :title="`${group.name} (Alt+${index + 1})`"
+        :title="
+          drag.dropGroupId === group.id ? `松手移入「${group.name}」` : `${group.name} (Alt+${index + 1})`
+        "
         @click="selectGroup(group.id, index)"
         @contextmenu="onGroupContextMenu($event, group.id)"
         @dragstart="onGroupDragStart(index, $event)"

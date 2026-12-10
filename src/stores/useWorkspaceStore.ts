@@ -489,19 +489,30 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     commitLocalChange()
   }
 
-  function moveItemToGroup(fromGroupId: string, itemId: string, toGroupId: string) {
-    if (fromGroupId === toGroupId) return
+  /**
+   * 静默跨分组迁移：仅更新内存，供拖拽过程中实时调用（松手时统一 commitDragSync）
+   */
+  function moveItemToGroupLive(fromGroupId: string, itemId: string, toGroupId: string): boolean {
+    if (fromGroupId === toGroupId) return false
     const fromGroup = findGroup(fromGroupId)
     const toGroup = findGroup(toGroupId)
-    if (!fromGroup || !toGroup) return
+    if (!fromGroup || !toGroup) return false
 
     const idx = fromGroup.items.findIndex((i) => i.id === itemId)
-    if (idx === -1) return
+    if (idx === -1) return false
+    if (isAddIconItem(fromGroup.items[idx])) return false
+
     const [item] = fromGroup.items.splice(idx, 1)
     toGroup.items.push(item)
     pinAddIconToTail(toGroup)
+    return true
+  }
+
+  function moveItemToGroup(fromGroupId: string, itemId: string, toGroupId: string) {
+    if (!moveItemToGroupLive(fromGroupId, itemId, toGroupId)) return
+    const toGroup = findGroup(toGroupId)
     commitLocalChange()
-    useUiStore().notify(`已移动到「${toGroup.name}」`, 'success')
+    useUiStore().notify(`已移动到「${toGroup?.name || '分组'}」`, 'success')
   }
 
   function reorderItems(groupId: string, draggedId: string, targetId: string) {
@@ -1056,6 +1067,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     createFolder,
     renameFolder,
     moveItemToGroup,
+    moveItemToGroupLive,
     reorderItems,
     reorderItemsLive,
     mergeIntoFolder,

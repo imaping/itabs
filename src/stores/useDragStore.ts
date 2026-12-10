@@ -26,12 +26,16 @@ const EDGE_REORDER_DELAY_MS = 160
 const MERGE_HOVER_DELAY_MS = 120
 const AUTO_OPEN_FOLDER_DELAY_MS = 900
 const EXIT_FOLDER_DELAY_MS = 380
+// 悬停侧边栏分组标签的驻留时间：停稳即切换到该分组，松手直接落入该分组（仿 go.itab.link）
+const GROUP_SWITCH_DELAY_MS = 140
 
 export const useDragStore = defineStore('drag', () => {
   const session = ref<DragSession | null>(null)
   const mergeTargetId = ref<string | null>(null)
   const mergeTargetType = ref<'link' | 'folder' | null>(null)
   const exitingFolder = ref(false)
+  // 侧边栏分组投放候选（拖拽悬停中的分组标签）
+  const dropGroupId = ref<string | null>(null)
 
   // 刚拖拽结束时短暂拦截 click，避免松手误触发打开网址
   let suppressClickUntil = 0
@@ -61,6 +65,11 @@ export const useDragStore = defineStore('drag', () => {
   let mergeTimer: number | null = null
   let autoOpenTimer: number | null = null
   let exitFolderTimer: number | null = null
+  let groupSwitchTimer: number | null = null
+  // 本次拖拽是否已跨分组迁移（松手时统一落盘并提示）
+  let movedAcrossGroup = false
+  // 拖拽开始时的原分组，用于判断最终是否真的换了分组
+  let originGroupId = ''
 
   const isDragging = computed(() => session.value !== null)
   const draggedItemId = computed(() => session.value?.item.id ?? null)
@@ -93,6 +102,14 @@ export const useDragStore = defineStore('drag', () => {
       exitFolderTimer = null
     }
     exitingFolder.value = false
+  }
+
+  function clearGroupDrop() {
+    if (groupSwitchTimer !== null) {
+      window.clearTimeout(groupSwitchTimer)
+      groupSwitchTimer = null
+    }
+    dropGroupId.value = null
   }
 
   function shouldSuppressClick(): boolean {
@@ -150,6 +167,8 @@ export const useDragStore = defineStore('drag', () => {
       height: pending.height,
     }
     dirty = false
+    movedAcrossGroup = false
+    originGroupId = pending.groupId
     pending = null
     document.body.style.userSelect = 'none'
     document.body.style.cursor = 'grabbing'
@@ -365,11 +384,97 @@ export const useDragStore = defineStore('drag', () => {
     session.value.ghostX = e.clientX - session.value.offsetX
     session.value.ghostY = e.clientY - session.value.offsetY
 
+    // 侧边栏分组优先：悬停停稳即切换分组，松手直接落入该分组
+    if (handleSidebarHover(e.clientX, e.clientY)) return
+
     if (session.value.source === 'desktop') {
       handleDesktopMove(e.clientX, e.clientY)
     } else {
       handleFolderMove(e.clientX, e.clientY)
     }
+  }
+
+  /** 命中侧边栏分组标签（拖拽到其它分组的投放区） */
+  function findSidebarGroupAt(clientX: number, clientY: number): string | null {
+    const nodes = document.elementsFromPoint(clientX, clientY)
+    for (const node of nodes) {
+      if (!node.hasAttribute('data-group-drop-id')) continue
+      const id = node.getAttribute('data-group-drop-id')
+      if (id) return id
+    }
+    return null
+  }
+
+  /**
+   * 仿 go.itab.link：将当前拖拽项静默迁移到目标分组，并同步切换活动分组，
+   * 让指针下方的网格直接变成目标分组（松手即落位，落位后可继续在组内排序 / 合并文件夹）。
+   */
+  function performGroupSwitch(targetGroupId: string): boolean {
+    const active = session.value
+    if (!active) return false
+    const workspace = useWorkspaceStore()
+    const ui = useUiStore()
+
+    // 从文件夹内直接拖到分组标签：先静默还原到桌面，再随分组一起迁移
+    if (active.source === 'folder' && active.folderId) {
+      const extracted = workspace.extractFromFolder(active.groupId, active.folderId, active.item.id, true)
+      if (!extracted) return false
+      active.source = 'desktop'
+      active.folderId = undefined
+      active.item = extracted
+      ui.closeFolder()
+    }
+
+    const fromGroupId = active.groupId
+    if (!workspace.moveItemToGroupLive(fromGroupId, active.item.id, targetGroupId)) return false
+
+    dirty = true
+    movedAcrossGroup = true
+    // 重置让位节流，确保落组后第一帧即可在目标分组内平滑排序
+    lastReorderAt = 0
+    clearReorderTimer()
+    clearMergeTimers()
+    clearExitFolderTimer()
+    clearGroupDrop()
+
+    const fromIdx = workspace.groups.findIndex((g) => g.id === fromGroupId)
+    const toIdx = workspace.groups.findIndex((g) => g.id === targetGroupId)
+    active.groupId = targetGroupId
+    ui.setActiveGroup(targetGroupId, toIdx >= fromIdx ? 'down' : 'up')
+    return true
+  }
+
+  /** 拖拽悬停在侧边栏分组上：命中非当前分组时高亮并驻留切换，返回 true 表示本次移动已由侧边栏接管 */
+  function handleSidebarHover(clientX: number, clientY: number): boolean {
+    const active = session.value
+    if (!active) return false
+
+    const groupId = findSidebarGroupAt(clientX, clientY)
+    if (!groupId) {
+      clearGroupDrop()
+      return false
+    }
+
+    // 指针已在侧边栏上：撤销网格内的合并 / 让位候选，避免松手时误合并到之前的图标
+    clearMergeTimers()
+    clearReorderTimer()
+
+    if (groupId === active.groupId) {
+      clearGroupDrop()
+      // 当前分组标签：桌面拖拽时交给侧边栏吞掉，避免在网格边缘误触发让位排序；
+      // 文件夹内拖拽则继续走「拖出弹窗即放回桌面」的既有逻辑
+      return active.source === 'desktop'
+    }
+
+    if (dropGroupId.value !== groupId) {
+      clearGroupDrop()
+      dropGroupId.value = groupId
+      groupSwitchTimer = window.setTimeout(() => {
+        groupSwitchTimer = null
+        performGroupSwitch(groupId)
+      }, GROUP_SWITCH_DELAY_MS)
+    }
+    return true
   }
 
   function onPointerUp() {
@@ -385,9 +490,12 @@ export const useDragStore = defineStore('drag', () => {
     const active = session.value
     // 即使手速很快在 120ms 内停在合并区松手，如果已进入合并确认态即执行合并
     const targetToMerge = mergeTargetId.value
+    // 手速过快在驻留切换动画完成前就松手：直接落入该分组
+    const pendingGroupId = dropGroupId.value
     clearReorderTimer()
     clearMergeTimers()
     clearExitFolderTimer()
+    clearGroupDrop()
 
     document.body.style.userSelect = ''
     document.body.style.cursor = ''
@@ -396,13 +504,26 @@ export const useDragStore = defineStore('drag', () => {
       suppressClickUntil = Date.now() + 220
       const workspace = useWorkspaceStore()
 
+      if (pendingGroupId && pendingGroupId !== active.groupId) {
+        performGroupSwitch(pendingGroupId)
+      }
+
+      let merged = false
       if (active.source === 'desktop' && targetToMerge && active.item.type === 'link') {
-        workspace.mergeIntoFolder(active.groupId, active.item.id, targetToMerge)
-      } else if (dirty) {
+        merged = Boolean(workspace.mergeIntoFolder(active.groupId, active.item.id, targetToMerge))
+      }
+
+      if (!merged && (movedAcrossGroup || dirty)) {
         workspace.commitDragSync()
+      }
+      if (movedAcrossGroup && active.groupId !== originGroupId) {
+        const groupName = workspace.groups.find((g) => g.id === active.groupId)?.name
+        useUiStore().notify(groupName ? `已移动到「${groupName}」` : '已移动到其它分组', 'success', 1400)
       }
     }
 
+    movedAcrossGroup = false
+    originGroupId = ''
     session.value = null
     dirty = false
   }
@@ -427,6 +548,7 @@ export const useDragStore = defineStore('drag', () => {
     mergeTargetId,
     mergeTargetType,
     exitingFolder,
+    dropGroupId,
     shouldSuppressClick,
     startPointerDown,
   }
