@@ -473,7 +473,10 @@ function saveCustom(continueAdding = false) {
       @click.self="ui.showAddModal = false"
       @paste="onModalPaste"
     >
-      <div class="glass-modal-frosted flex max-h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl shadow-[0_24px_64px_rgba(0,0,0,0.28)]">
+      <div
+        class="glass-modal-frosted flex w-full max-w-4xl flex-col overflow-hidden rounded-3xl shadow-[0_24px_64px_rgba(0,0,0,0.28)]"
+        :class="isEditMode ? 'max-h-[86vh]' : 'h-[min(640px,84vh)]'"
+      >
         <!-- 头部 -->
         <div class="ui-border flex items-center justify-between border-b px-6 py-4">
           <div class="flex items-center gap-3">

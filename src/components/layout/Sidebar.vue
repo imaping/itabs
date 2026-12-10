@@ -89,23 +89,29 @@ const storageTooltip = computed(() => {
 </script>
 
 <template>
-  <aside
-    class="group/sidebar fixed top-0 bottom-0 z-30 flex flex-col items-center py-4 text-white/85 backdrop-blur-xl transition-all duration-300"
-    :class="[
-      sidebarCfg.position === 'right'
-        ? 'right-0 border-l border-white/10'
-        : 'left-0 border-r border-white/10',
-      sidebarCfg.autoHide
-        ? sidebarCfg.position === 'right'
-          ? 'translate-x-[calc(100%-8px)] hover:translate-x-0'
-          : '-translate-x-[calc(100%-8px)] hover:translate-x-0'
-        : '',
-    ]"
-    :style="{
-      width: `${sidebarCfg.width}px`,
-      backgroundColor: `rgba(15, 23, 42, ${sidebarCfg.opacity})`,
-    }"
+  <!-- 外层透明边缘感应热区：自动隐藏时仅保留 12px 完全透明触发带，侧边栏本体彻底移出屏幕无残留 -->
+  <div
+    class="group/sidebar-wrap fixed top-0 bottom-0 z-30"
+    :class="sidebarCfg.position === 'right' ? 'right-0' : 'left-0'"
+    :style="{ width: sidebarCfg.autoHide ? '12px' : `${sidebarCfg.width}px` }"
   >
+    <aside
+      class="group/sidebar absolute top-0 bottom-0 flex flex-col items-center py-4 text-white/85 backdrop-blur-xl transition-all duration-300"
+      :class="[
+        sidebarCfg.position === 'right'
+          ? 'right-0 border-l border-white/10'
+          : 'left-0 border-r border-white/10',
+        sidebarCfg.autoHide
+          ? sidebarCfg.position === 'right'
+            ? 'pointer-events-none translate-x-full opacity-0 group-hover/sidebar-wrap:pointer-events-auto group-hover/sidebar-wrap:translate-x-0 group-hover/sidebar-wrap:opacity-100'
+            : 'pointer-events-none -translate-x-full opacity-0 group-hover/sidebar-wrap:pointer-events-auto group-hover/sidebar-wrap:translate-x-0 group-hover/sidebar-wrap:opacity-100'
+          : '',
+      ]"
+      :style="{
+        width: `${sidebarCfg.width}px`,
+        backgroundColor: `rgba(15, 23, 42, ${sidebarCfg.opacity})`,
+      }"
+    >
     <!-- 顶部：本地存储 / WebDAV 同步状态快捷入口 -->
     <button
       type="button"
@@ -195,5 +201,6 @@ const storageTooltip = computed(() => {
         <Settings class="h-4.5 w-4.5" />
       </button>
     </div>
-  </aside>
+    </aside>
+  </div>
 </template>
