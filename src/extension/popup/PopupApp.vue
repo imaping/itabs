@@ -7,6 +7,7 @@ import { buildIconProxyUrl } from '@shared/icon'
 import { createDefaultWorkspace, ICON_BG_PALETTE } from '@shared/presets'
 import { WorkspacePayloadSchema, type LinkItem, type NavGroup, type WorkspacePayload } from '@shared/schema'
 import SiteIcon from '@/components/nav/SiteIcon.vue'
+import SelectMenu from '@/components/common/SelectMenu.vue'
 import { getCurrentActiveTab, isBrowserInternalUrl, openExtensionNewTab } from '@/utils/extension'
 
 const STORAGE_KEY = 'itabs_workspace_cache_v1'
@@ -26,6 +27,10 @@ const form = reactive({
   iconMode: 'favicon' as 'favicon' | 'text',
   iconText: '',
 })
+
+const groupSelectOptions = computed(() =>
+  workspace.value.groups.map((group) => ({ value: group.id, label: group.name })),
+)
 
 function loadWorkspace(): WorkspacePayload {
   try {
@@ -271,11 +276,7 @@ onMounted(async () => {
             <FolderPlus class="h-3 w-3" />
             目标分组
           </label>
-          <select v-model="form.groupId" class="ui-input w-full rounded-xl px-2.5 py-1.5 text-xs">
-            <option v-for="g in workspace.groups" :key="g.id" :value="g.id">
-              {{ g.name }}
-            </option>
-          </select>
+          <SelectMenu v-model="form.groupId" :options="groupSelectOptions" size="md" class="w-full" />
         </div>
 
         <div>

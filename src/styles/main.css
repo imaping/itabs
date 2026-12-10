@@ -31,6 +31,7 @@ textarea {
 }
 
 :root {
+  color-scheme: light;
   --accent-color: #6366f1;
   --accent-soft: color-mix(in srgb, var(--accent-color) 16%, transparent);
   --accent-ring: color-mix(in srgb, var(--accent-color) 45%, transparent);
@@ -56,6 +57,7 @@ textarea {
 }
 
 html.dark {
+  color-scheme: dark;
   /* 深色模式语义变量 */
   --ui-panel-bg: rgba(17, 24, 39, 0.8);
   --ui-panel-border: rgba(255, 255, 255, 0.14);
@@ -91,6 +93,21 @@ body,
 input[type="range"],
 input[type="checkbox"] {
   accent-color: var(--accent-color);
+}
+
+/*
+ * 隐藏 number 输入的原生步进器：Windows/Chrome 下它是突兀的白色方块，
+ * 深色主题尤其明显，日历工具的偏移天数改用自定义 ± 按钮。
+ */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
 }
 
 button:focus,

@@ -12,6 +12,8 @@ import {
 } from 'lucide-vue-next'
 import type { GridSize, WidgetItem } from '@shared/schema'
 import { useUiStore } from '@/stores/useUiStore'
+import SelectMenu from '@/components/common/SelectMenu.vue'
+import DatePicker from '@/components/common/DatePicker.vue'
 import {
   computeCountdown,
   COUNTDOWN_CATEGORY_META,
@@ -56,6 +58,18 @@ const form = reactive({
   pinned: false,
   note: '',
 })
+
+const categorySelectOptions = (Object.keys(COUNTDOWN_CATEGORY_META) as CountdownCategory[]).map(
+  (key) => ({
+    value: key,
+    label: COUNTDOWN_CATEGORY_META[key].label,
+  }),
+)
+
+const repeatSelectOptions = (Object.keys(COUNTDOWN_REPEAT_LABELS) as CountdownRepeat[]).map((key) => ({
+  value: key,
+  label: COUNTDOWN_REPEAT_LABELS[key],
+}))
 
 const allSorted = computed(() => sortCountdowns(props.config.events || []))
 
@@ -453,11 +467,7 @@ const formPreview = computed(() => {
 
           <div>
             <label class="ui-text-secondary mb-1 block text-xs">目标日期</label>
-            <input
-              v-model="form.targetDate"
-              type="date"
-              class="ui-input w-full rounded-xl px-3 py-2 text-sm"
-            />
+            <DatePicker v-model="form.targetDate" class="w-full" />
             <p v-if="formPreview" class="ui-text-muted mt-1 text-[11px]">
               预览：{{ formPreview.statusLabel }} {{ formPreview.absDays }} 天（{{ formPreview.effectiveIso }}）
             </p>
@@ -466,19 +476,16 @@ const formPreview = computed(() => {
           <div class="grid grid-cols-2 gap-2.5">
             <div>
               <label class="ui-text-secondary mb-1 block text-xs">分类</label>
-              <select v-model="form.category" class="ui-input w-full rounded-xl px-2.5 py-2 text-xs">
-                <option v-for="(meta, key) in COUNTDOWN_CATEGORY_META" :key="key" :value="key">
-                  {{ meta.label }}
-                </option>
-              </select>
+              <SelectMenu
+                v-model="form.category"
+                :options="categorySelectOptions"
+                size="md"
+                class="w-full"
+              />
             </div>
             <div>
               <label class="ui-text-secondary mb-1 block text-xs">重复规则</label>
-              <select v-model="form.repeat" class="ui-input w-full rounded-xl px-2.5 py-2 text-xs">
-                <option v-for="(label, key) in COUNTDOWN_REPEAT_LABELS" :key="key" :value="key">
-                  {{ label }}
-                </option>
-              </select>
+              <SelectMenu v-model="form.repeat" :options="repeatSelectOptions" size="md" class="w-full" />
             </div>
           </div>
 

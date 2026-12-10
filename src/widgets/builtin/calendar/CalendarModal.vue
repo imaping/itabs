@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Calculator, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Compass, Moon, X } from 'lucide-vue-next'
+import { Calculator, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Compass, Minus, Moon, Plus, X } from 'lucide-vue-next'
+import SelectMenu from '@/components/common/SelectMenu.vue'
+import DatePicker from '@/components/common/DatePicker.vue'
 import type { GridSize, WidgetItem } from '@shared/schema'
 import {
   buildDayCell,
@@ -85,6 +87,20 @@ const yearOptions = computed(() => {
   return list
 })
 
+const yearSelectOptions = computed(() =>
+  yearOptions.value.map((year) => ({ value: year, label: `${year} 年` })),
+)
+
+const monthSelectOptions = Array.from({ length: 12 }, (_, index) => ({
+  value: index,
+  label: `${index + 1} 月`,
+}))
+
+const holidaySelectOptions = computed(() => [
+  { value: '', label: `${viewYear.value} 假期安排` },
+  ...holidayJumps.value.map((item) => ({ value: item.date, label: item.label })),
+])
+
 const diffResult = computed(() => {
   const a = new Date(`${diffStart.value}T00:00:00`)
   const b = new Date(`${diffEnd.value}T00:00:00`)
@@ -144,9 +160,10 @@ function selectDay(date: Date) {
   }
 }
 
-function onHolidayJumpChange() {
-  if (!selectedHolidayJump.value) return
-  const d = new Date(`${selectedHolidayJump.value}T00:00:00`)
+function onHolidayJumpSelect(value: string) {
+  selectedHolidayJump.value = value
+  if (!value) return
+  const d = new Date(`${value}T00:00:00`)
   if (!Number.isNaN(d.getTime())) {
     selectDay(d)
   }
@@ -224,18 +241,8 @@ function toggleWeekStart() {
             >
               <ChevronLeft class="h-4 w-4" />
             </button>
-            <select
-              v-model.number="viewYear"
-              class="ui-input rounded-xl px-2.5 py-1 text-xs font-medium"
-            >
-              <option v-for="y in yearOptions" :key="y" :value="y">{{ y }} 年</option>
-            </select>
-            <select
-              v-model.number="viewMonth"
-              class="ui-input rounded-xl px-2.5 py-1 text-xs font-medium"
-            >
-              <option v-for="m in 12" :key="m" :value="m - 1">{{ m }} 月</option>
-            </select>
+            <SelectMenu v-model="viewYear" :options="yearSelectOptions" class="min-w-[86px]" />
+            <SelectMenu v-model="viewMonth" :options="monthSelectOptions" class="min-w-[66px]" />
             <button
               type="button"
               class="ui-btn-secondary flex h-8 w-8 items-center justify-center rounded-xl"
@@ -245,16 +252,12 @@ function toggleWeekStart() {
               <ChevronRight class="h-4 w-4" />
             </button>
 
-            <select
-              v-model="selectedHolidayJump"
-              class="ui-input rounded-xl px-2.5 py-1 text-xs"
-              @change="onHolidayJumpChange"
-            >
-              <option value="">{{ viewYear }} 假期安排</option>
-              <option v-for="h in holidayJumps" :key="h.date" :value="h.date">
-                {{ h.label }}
-              </option>
-            </select>
+            <SelectMenu
+              :model-value="selectedHolidayJump"
+              :options="holidaySelectOptions"
+              class="min-w-[126px]"
+              @update:model-value="onHolidayJumpSelect"
+            />
           </div>
 
           <div class="flex items-center gap-2">
@@ -282,7 +285,7 @@ function toggleWeekStart() {
             v-for="h in weekHeaders"
             :key="h"
             class="py-1"
-            :class="h === '六' || h === '日' ? 'text-rose-500' : 'ui-text-muted'"
+            :class="h === '六' || h === '日' ? 'text-rose-500 dark:text-rose-400' : 'ui-text-muted'"
           >
             {{ h }}
           </div>
@@ -331,7 +334,7 @@ function toggleWeekStart() {
               class="text-base font-semibold leading-tight"
               :class="
                 cell.holidayType === 'rest' || (cell.isWeekend && cell.holidayType !== 'work')
-                  ? 'text-rose-500'
+                  ? 'text-rose-500 dark:text-rose-400'
                   : 'ui-text'
               "
             >
@@ -478,11 +481,11 @@ function toggleWeekStart() {
         <div class="space-y-3">
           <div>
             <label class="ui-text-secondary mb-1 block text-xs">开始日期</label>
-            <input v-model="diffStart" type="date" class="ui-input w-full rounded-xl px-3 py-2 text-sm" />
+            <DatePicker v-model="diffStart" class="w-full" />
           </div>
           <div>
             <label class="ui-text-secondary mb-1 block text-xs">结束日期</label>
-            <input v-model="diffEnd" type="date" class="ui-input w-full rounded-xl px-3 py-2 text-sm" />
+            <DatePicker v-model="diffEnd" class="w-full" />
           </div>
         </div>
 
@@ -504,15 +507,33 @@ function toggleWeekStart() {
         <div class="space-y-3">
           <div>
             <label class="ui-text-secondary mb-1 block text-xs">基准日期</label>
-            <input v-model="offsetBase" type="date" class="ui-input w-full rounded-xl px-3 py-2 text-sm" />
+            <DatePicker v-model="offsetBase" class="w-full" />
           </div>
           <div>
             <label class="ui-text-secondary mb-1 block text-xs">偏移天数（可填负数）</label>
-            <input
-              v-model.number="offsetDays"
-              type="number"
-              class="ui-input w-full rounded-xl px-3 py-2 text-sm"
-            />
+            <div class="ui-input flex items-center gap-1 rounded-xl px-1.5 py-1">
+              <button
+                type="button"
+                class="ui-icon-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                aria-label="减少一天"
+                @click="offsetDays = (Number(offsetDays) || 0) - 1"
+              >
+                <Minus class="h-3.5 w-3.5" />
+              </button>
+              <input
+                v-model.number="offsetDays"
+                type="number"
+                class="min-w-0 flex-1 appearance-none bg-transparent text-center text-sm outline-none"
+              />
+              <button
+                type="button"
+                class="ui-icon-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                aria-label="增加一天"
+                @click="offsetDays = (Number(offsetDays) || 0) + 1"
+              >
+                <Plus class="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         </div>
 

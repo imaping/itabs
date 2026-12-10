@@ -7,6 +7,7 @@ import { buildIconProxyUrl, normalizeSiteOrigin } from '@shared/icon'
 import { ICON_BG_PALETTE, SITE_CATALOG, type CatalogSite } from '@shared/presets'
 import type { GridSize, LinkIconConfig, LinkItem } from '@shared/schema'
 import SiteIcon from '@/components/nav/SiteIcon.vue'
+import SelectMenu from '@/components/common/SelectMenu.vue'
 import WidgetStorePanel from '@/components/modals/WidgetStorePanel.vue'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
@@ -27,6 +28,10 @@ const uploadingIcon = ref(false)
 const lastAutoFetchedOrigin = ref('')
 const userPickedMode = ref(false)
 const userPickedColor = ref(false)
+
+const groupSelectOptions = computed(() =>
+  workspace.groups.map((group) => ({ value: group.id, label: `添加到：${group.name}` })),
+)
 
 let urlDebounceTimer: number | null = null
 let fetchRequestSeq = 0
@@ -485,15 +490,13 @@ function saveCustom(continueAdding = false) {
             <h2 class="ui-text text-base font-semibold">
               {{ isEditMode ? '编辑图标' : targetFolderId ? '添加网址到文件夹' : '添加图标与小组件' }}
             </h2>
-            <select
+            <SelectMenu
               v-if="!isEditMode && !targetFolderId"
               v-model="targetGroupId"
-              class="ui-input rounded-xl px-2.5 py-1 text-xs"
-            >
-              <option v-for="g in workspace.groups" :key="g.id" :value="g.id">
-                添加到：{{ g.name }}
-              </option>
-            </select>
+              :options="groupSelectOptions"
+              placeholder="添加到：当前分组"
+              class="min-w-[132px]"
+            />
           </div>
           <span class="ui-text-muted hidden text-[11px] sm:inline">支持直接粘贴图片上传 · ESC 关闭</span>
         </div>
