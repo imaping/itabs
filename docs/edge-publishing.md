@@ -6,6 +6,10 @@
 
 手动上传 zip 的流程已替换为脚本：`scripts/publish-edge.mjs`。
 
+> **已上架页面**：<https://microsoftedge.microsoft.com/addons/detail/igpaibgehjkdnefkildkmhojalooobcg>
+>
+> Chrome 网上应用店与 Firefox Add-ons 的地址位已预留，上架后同步补充。
+
 ---
 
 ## 1. 为什么这样集成

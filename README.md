@@ -23,6 +23,7 @@
 </p>
 
 <p>
+  <a href="#-下载安装">下载安装</a> ·
   <a href="#-界面预览">界面预览</a> ·
   <a href="#-核心特性">核心特性</a> ·
   <a href="#-快速开始">快速开始</a> ·
@@ -53,6 +54,24 @@ itabs 是一个「打开浏览器新标签页就是你自己那张桌面」的�
 | **数据位置** | 站点域名下的 localStorage + IndexedDB | 扩展源下的 localStorage + IndexedDB |
 | **后端依赖** | 无状态 Worker（图标、天气、联想、WebDAV 代理） | 无，全部直连 |
 | **适合** | 多设备、想分享给朋友 | 单机使用、零服务器成本 |
+
+## 📥 下载安装
+
+<p align="center">
+  <a href="https://microsoftedge.microsoft.com/addons/detail/igpaibgehjkdnefkildkmhojalooobcg">
+    <img src="https://img.shields.io/badge/Microsoft_Edge-%E5%AE%89%E8%A3%85%E6%89%A9%E5%B1%95-0078D7?style=flat-square&logo=microsoftedge&logoColor=white" alt="从 Microsoft Edge 加载项安装" />
+  </a>
+  <img src="https://img.shields.io/badge/Chrome-%E5%8D%B3%E5%B0%86%E4%B8%8A%E6%9E%B6-9ca3af?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome 网上应用店：即将上架" />
+  <img src="https://img.shields.io/badge/Firefox-%E5%8D%B3%E5%B0%86%E4%B8%8A%E6%9E%B6-9ca3af?style=flat-square&logo=firefoxbrowser&logoColor=white" alt="Firefox Add-ons：即将上架" />
+</p>
+
+| 浏览器 | 商店状态 | 安装方式 |
+| --- | --- | --- |
+| Microsoft Edge | ✅ 已上架 | [前往 Edge 加载项安装](https://microsoftedge.microsoft.com/addons/detail/igpaibgehjkdnefkildkmhojalooobcg) |
+| Google Chrome | ⌛ 待上架 | 地址位已预留，可按[下方步骤](#构建浏览器扩展manifest-v3)本地加载 |
+| Mozilla Firefox | ⌛ 待上架 | 地址位已预留，可按[下方步骤](#构建浏览器扩展manifest-v3)本地加载 |
+
+> Chrome 网上应用店与 Firefox Add-ons 的地址位已预留，上架后会在这里同步更新；现在也可以直接按「构建浏览器扩展」本地安装。
 
 ## 📸 界面预览
 
@@ -166,6 +185,8 @@ npx wrangler secret put QWEATHER_API_HOST   # 自定义 API Host，可省略
 > 整个项目只有静态资源与无状态 Worker，没有数据库迁移、没有存储桶初始化，也不产生常驻费用。
 
 ### 构建浏览器扩展（Manifest V3）
+
+已上架的商店版本见[下载安装](#-下载安装)；下面是从源码构建并在本地临时加载的步骤。
 
 ```bash
 # Chrome / Edge / Brave 等 Chromium 浏览器 → dist-extension/chrome
