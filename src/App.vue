@@ -352,7 +352,7 @@ onUnmounted(() => {
           <NavGrid v-if="!isMinimal" class="flex-1" />
         </div>
 
-        <!-- 底部每日一言（直连 base.itab.link/yiyan/random?lang=cn） -->
+        <!-- 底部每日一言（直连 card.gudong.site/api/random-note） -->
         <footer
           v-if="workspace.settings.showFooterQuote"
           class="mt-auto flex flex-col items-center pb-5 pt-2 text-center text-xs text-white/80 drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]"

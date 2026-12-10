@@ -6,14 +6,13 @@ export interface QuoteItem {
 }
 
 const QUOTE_CACHE_KEY = 'itabs_last_quote_v1'
-const YIYAN_ENDPOINT = 'https://base.itab.link/yiyan/random?lang=cn'
+const RANDOM_NOTE_ENDPOINT = 'https://card.gudong.site/api/random-note'
 
-interface YiyanResponse {
-  code?: number
-  data?: {
-    hitokoto?: string
-    from?: string
-  }
+interface RandomNoteResponse {
+  content?: string
+  author?: string
+  collectionName?: string
+  source?: string
 }
 
 export function loadCachedQuote(): QuoteItem {
@@ -35,16 +34,16 @@ export function loadCachedQuote(): QuoteItem {
 
 export async function fetchRandomQuote(): Promise<QuoteItem | null> {
   try {
-    const res = await fetch(YIYAN_ENDPOINT, { cache: 'no-store' })
+    const res = await fetch(RANDOM_NOTE_ENDPOINT, { cache: 'no-store' })
     if (!res.ok) return null
-    const json = (await res.json()) as YiyanResponse
-    const hitokoto = json.data?.hitokoto?.trim()
-    if (!hitokoto) return null
+    const json = (await res.json()) as RandomNoteResponse
+    const content = json.content?.trim()
+    if (!content) return null
 
-    const rawFrom = json.data?.from?.trim() || ''
+    const author = json.author?.trim() || json.collectionName?.trim() || json.source?.trim() || ''
     const quote: QuoteItem = {
-      text: hitokoto,
-      author: rawFrom,
+      text: content,
+      author,
     }
     try {
       localStorage.setItem(QUOTE_CACHE_KEY, JSON.stringify(quote))
