@@ -1,5 +1,10 @@
 import { Hono } from 'hono'
 import { findBrandByHostname, type BrandSiteEntry } from '@shared/brands'
+import {
+  buildFallbackFaviconProviderUrls,
+  sniffImageContentType,
+  wrapBrandSvgTextWithPadding,
+} from '@shared/siteMeta'
 import type { AppEnv } from '../types'
 import { edgeCacheDelete, edgeCacheGetJson, edgeCachePutJson } from '../utils/edgeCache'
 import {
@@ -22,86 +27,6 @@ export interface ResolvedIconAsset {
   bytes: Uint8Array
   contentType: string
   sourceUrl: string
-}
-
-const VALID_IMAGE_MIMES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/jpg',
-  'image/gif',
-  'image/webp',
-  'image/avif',
-  'image/svg+xml',
-  'image/x-icon',
-  'image/vnd.microsoft.icon',
-  'image/ico',
-  'image/icon',
-])
-
-function sniffImageContentType(bytes: Uint8Array, headerType: string, urlPath: string): string | null {
-  const mime = headerType.split(';')[0].trim().toLowerCase()
-
-  // 明确拦截 HTML / JSON / JS / CSS 等错误回包
-  if (
-    mime.startsWith('text/html') ||
-    mime.startsWith('application/json') ||
-    mime.startsWith('application/javascript') ||
-    mime.startsWith('text/css')
-  ) {
-    return null
-  }
-
-  // 二进制魔数检测
-  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
-    return 'image/png'
-  }
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return 'image/jpeg'
-  }
-  if (bytes.length >= 4 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
-    return 'image/gif'
-  }
-  if (
-    bytes.length >= 12 &&
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return 'image/webp'
-  }
-  // ICO (00 00 01 00) 或 CUR (00 00 02 00)
-  if (bytes.length >= 4 && bytes[0] === 0x00 && bytes[1] === 0x00 && (bytes[2] === 0x01 || bytes[2] === 0x02) && bytes[3] === 0x00) {
-    return 'image/x-icon'
-  }
-
-  // 检查文本头部是否为 SVG 或误返的 HTML（兼容 UTF-8 BOM）
-  const headText = new TextDecoder('utf-8', { fatal: false })
-    .decode(bytes.slice(0, 512))
-    .replace(/^\uFEFF/, '')
-    .trimStart()
-  if (/^<!doctype\s+html|^<html\b|^<head\b|^<body\b/i.test(headText)) {
-    return null
-  }
-  if (/^<svg\b/i.test(headText) || (/^<\?xml\b/i.test(headText) && /<svg\b/i.test(headText))) {
-    return 'image/svg+xml'
-  }
-
-  if (VALID_IMAGE_MIMES.has(mime)) {
-    return mime === 'image/jpg' ? 'image/jpeg' : mime
-  }
-
-  // 部分站点对 .ico 返回 text/plain 或 application/octet-stream，做后缀兜底
-  const lowerPath = urlPath.toLowerCase()
-  if (mime === 'application/octet-stream' && lowerPath.endsWith('.ico')) {
-    return 'image/x-icon'
-  }
-
-  return null
 }
 
 async function tryDownloadImage(candidateUrl: string, timeoutMs = 3500): Promise<ResolvedIconAsset | null> {
@@ -161,50 +86,15 @@ async function discoverSiteCandidates(siteUrl: URL): Promise<string[]> {
 }
 
 function buildFallbackProviderUrls(hostname: string): string[] {
-  const encoded = encodeURIComponent(hostname)
-  return [
-    `https://icons.duckduckgo.com/ip3/${encoded}.ico`,
-    // Google s2/favicons 在找不到图标时会返回 HTTP 404（带默认小地球），tryDownloadImage 检查 res.ok 会自动跳过
-    `https://www.google.com/s2/favicons?domain=${encoded}&sz=128`,
-    `https://favicon.im/${encoded}?larger=true`,
-  ]
+  return buildFallbackFaviconProviderUrls(hostname)
 }
 
 /**
  * 将 Simple Icons 24x24 原始矢量 SVG 包装为带 19% 四周安全留白的标准 100x100 品牌图标 SVG
  */
 function wrapBrandSvgWithPadding(rawSvg: string, fgColor: string): Uint8Array | null {
-  const cleaned = rawSvg.replace(/^\uFEFF/, '').trim()
-  const openTagMatch = /<svg\b[^>]*>/i.exec(cleaned)
-  const closeIdx = cleaned.toLowerCase().lastIndexOf('</svg>')
-  if (!openTagMatch || closeIdx === -1) return null
-
-  const innerStart = openTagMatch.index + openTagMatch[0].length
-  let inner = cleaned.slice(innerStart, closeIdx).trim()
-  if (!inner) return null
-
-  // 去掉无用 title 与固有 fill，由外层 <g> 统一赋予品牌前景色
-  inner = inner
-    .replace(/<title>[\s\S]*?<\/title>/gi, '')
-    .replace(/\s+fill=["'][^"']*["']/gi, '')
-    .trim()
-  if (!inner) return null
-
-  const safeColor = /^#[0-9a-f]{3,8}$/i.test(fgColor) ? fgColor : '#ffffff'
-  const viewBoxMatch = /\bviewBox=["']\s*0\s+0\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s*["']/i.exec(
-    openTagMatch[0],
-  )
-  const vbWidth = viewBoxMatch ? Number(viewBoxMatch[1]) : 24
-  const vbHeight = viewBoxMatch ? Number(viewBoxMatch[2]) : 24
-  const vbMax = Math.max(vbWidth, vbHeight, 1)
-
-  // 图标主体占画布 62%，四周留出约 19% 黄金安全边距（对齐 iTab / iOS 桌面图标比例）
-  const scale = Number((62 / vbMax).toFixed(4))
-  const offsetX = Number(((100 - vbWidth * scale) / 2).toFixed(2))
-  const offsetY = Number(((100 - vbHeight * scale) / 2).toFixed(2))
-
-  const wrapped = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g transform="translate(${offsetX} ${offsetY}) scale(${scale})" fill="${safeColor}">${inner}</g></svg>`
-  return new TextEncoder().encode(wrapped)
+  const wrapped = wrapBrandSvgTextWithPadding(rawSvg, fgColor)
+  return wrapped ? new TextEncoder().encode(wrapped) : null
 }
 
 async function tryFetchBrandVectorIcon(brand: BrandSiteEntry): Promise<ResolvedIconAsset | null> {

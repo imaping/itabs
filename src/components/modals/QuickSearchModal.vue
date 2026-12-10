@@ -5,6 +5,7 @@ import SiteIcon from '@/components/nav/SiteIcon.vue'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { executeBuiltinAction } from '@/utils/builtinActions'
+import { openExternalUrl } from '@/utils/extension'
 
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
@@ -54,7 +55,7 @@ function openEntry(index: number) {
   if (!target) return
   ui.showQuickSearch = false
   if (executeBuiltinAction(target.link.url, ui)) return
-  window.open(target.link.url, '_blank', 'noopener,noreferrer')
+  openExternalUrl(target.link.url, true)
 }
 
 function onKeyDown(e: KeyboardEvent) {

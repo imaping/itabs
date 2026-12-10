@@ -6,6 +6,7 @@ import {
   type WebDavConfig,
 } from '@shared/schema'
 import { api, ApiError } from '@/utils/api'
+import { isExtensionRuntime } from '@/utils/extension'
 import type { SyncAdapter, SyncErrorCode, SyncOperationResult } from './types'
 
 const WEBDAV_CONFIG_STORAGE_KEY = 'itabs_webdav_config_v1'
@@ -148,6 +149,9 @@ function mapDirectStatus(status: number, action: 'test' | 'push' | 'pull'): {
 
 function formatDirectNetworkError(err: unknown): string {
   if (err instanceof TypeError) {
+    if (isExtensionRuntime()) {
+      return 'WebDAV 连接失败，请检查服务器地址、网络连通性或 HTTPS 证书状态'
+    }
     return '浏览器直连失败（可能是目标服务器未开启 CORS 跨域或网络不可达），建议开启「站点代理转发」'
   }
   return err instanceof Error ? err.message : '浏览器直连 WebDAV 失败'
@@ -216,7 +220,7 @@ export const webDavSyncAdapter: SyncAdapter<WebDavConfig> = {
     const err = validateWebDavConfig(config)
     if (err) return { ok: false, code: 'INVALID_CONFIG', message: err }
 
-    if (config.useProxy) {
+    if (config.useProxy && !isExtensionRuntime()) {
       try {
         const res = await api.webdavTest(buildProxyAuthPayload(config))
         if (!res.ok) {
@@ -281,7 +285,7 @@ export const webDavSyncAdapter: SyncAdapter<WebDavConfig> = {
     const err = validateWebDavConfig(config)
     if (err) return { ok: false, code: 'INVALID_CONFIG', message: err }
 
-    if (config.useProxy) {
+    if (config.useProxy && !isExtensionRuntime()) {
       try {
         const res = await api.webdavPush({
           ...buildProxyAuthPayload(config),
@@ -351,7 +355,7 @@ export const webDavSyncAdapter: SyncAdapter<WebDavConfig> = {
     const err = validateWebDavConfig(config)
     if (err) return { ok: false, code: 'INVALID_CONFIG', message: err }
 
-    if (config.useProxy) {
+    if (config.useProxy && !isExtensionRuntime()) {
       try {
         const res = await api.webdavPull(buildProxyAuthPayload(config))
         if (!res.ok || !res.data) {

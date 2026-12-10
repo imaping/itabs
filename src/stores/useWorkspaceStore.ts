@@ -21,6 +21,8 @@ import {
   type WorkspacePayload,
 } from '@shared/schema'
 import { clearIconStatusByPrefix } from '@/utils/iconCache'
+import { drainPendingExtensionLinks, isExtensionRuntime } from '@/utils/extension'
+import { invalidateExtensionIconCache } from '@/utils/extensionIcon'
 import type { SyncRuntimeStatus } from '@/utils/sync/types'
 import { loadWebDavConfig, saveWebDavConfig, webDavSyncAdapter } from '@/utils/sync/webdav'
 import { createWidgetItem, isSizeSupportedByWidget } from '@/widgets/registry'
@@ -920,6 +922,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
 
     clearIconStatusByPrefix('/api/icon')
+    if (isExtensionRuntime()) {
+      void invalidateExtensionIconCache()
+    }
 
     if (updatedCount > 0) {
       commitLocalChange()
@@ -927,6 +932,62 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     } else {
       useUiStore().notify('所有网址图标均已是最优状态，无需更新', 'info')
     }
+  }
+
+  /**
+   * 跨标签页 / 扩展弹窗同步：当同源其他页面修改 localStorage 时实时刷新内存状态
+   */
+  function reloadFromLocalStorage() {
+    payload.value = loadLocalWorkspace()
+    localRevision.value = Number(localStorage.getItem(REVISION_KEY) || 1)
+    updatedAt.value = Number(localStorage.getItem(UPDATED_AT_KEY) || Date.now())
+    webDavConfig.value = loadWebDavConfig()
+    ensureActiveGroupValid()
+  }
+
+  /**
+   * 消费浏览器扩展后台右键菜单写入的待收藏链接队列
+   */
+  async function consumePendingExtensionLinks(): Promise<number> {
+    if (!isExtensionRuntime()) return 0
+    const pending = await drainPendingExtensionLinks()
+    if (pending.length === 0) return 0
+
+    const ui = useUiStore()
+    const targetGroup = findGroup(ui.activeGroupId) || payload.value.groups[0]
+    if (!targetGroup) return 0
+
+    for (const item of pending) {
+      const cleanTitle = item.title.trim() || item.url
+      const shortText = /^[\u4e00-\u9fa5]/.test(cleanTitle)
+        ? cleanTitle.slice(0, 2)
+        : cleanTitle.slice(0, 3).toUpperCase()
+      const proxySrc = buildIconProxyUrl(item.url)
+      targetGroup.items.push({
+        id: `link-${crypto.randomUUID().slice(0, 8)}`,
+        type: 'link',
+        title: cleanTitle.slice(0, 80),
+        url: item.url,
+        size: '1x1',
+        icon: {
+          mode: proxySrc ? 'favicon' : 'text',
+          src: proxySrc || undefined,
+          text: shortText || 'W',
+          bgColor: findBrandByUrl(item.url)?.bgColor || '#ffffff',
+          textColor: '#ffffff',
+        },
+      })
+    }
+
+    pinAddIconToTail(targetGroup)
+    commitLocalChange()
+
+    if (pending.length === 1) {
+      ui.notify(`已从右键菜单收藏「${pending[0].title}」`, 'success')
+    } else {
+      ui.notify(`已从右键菜单收藏 ${pending.length} 个网页`, 'success')
+    }
+    return pending.length
   }
 
   function getAllLinksFlat(): Array<{
@@ -1016,6 +1077,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     resetSettingsOnly,
     resetIconsAndGroups,
     upgradeTextIconsToFavicon,
+    reloadFromLocalStorage,
+    consumePendingExtensionLinks,
     getAllLinksFlat,
   }
 })

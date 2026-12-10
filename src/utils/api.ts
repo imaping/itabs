@@ -6,6 +6,8 @@ import type {
   WeatherLocation,
   YearHolidaysResponse,
 } from '@shared/schema'
+import { isExtensionRuntime } from './extension'
+import { extensionApi } from './extensionApi'
 
 export interface WebDavAuthPayload {
   endpoint: string
@@ -59,20 +61,29 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 /**
- * 纯无状态边缘辅助 API（不保存任何用户数据，仅解决跨域与公共内容代理）
+ * 纯无状态辅助 API：
+ * - Cloudflare Web 模式：走同源 `/api/*` 无状态边缘 Worker 代理；
+ * - 浏览器扩展模式：直接调用 extensionApi（依托 MV3 host_permissions 免服务端运行）。
  */
 export const api = {
   fetchSiteMeta: (url: string, refresh = false) =>
-    requestJson<SiteMetaResult>(
-      `/api/meta/fetch?url=${encodeURIComponent(url)}${refresh ? '&refresh=1' : ''}`,
-    ),
+    isExtensionRuntime()
+      ? extensionApi.fetchSiteMeta(url, refresh)
+      : requestJson<SiteMetaResult>(
+          `/api/meta/fetch?url=${encodeURIComponent(url)}${refresh ? '&refresh=1' : ''}`,
+        ),
 
   getSearchSuggestions: (engine: string, q: string) =>
-    requestJson<{ suggestions: string[] }>(
-      `/api/search/suggest?engine=${encodeURIComponent(engine)}&q=${encodeURIComponent(q)}`,
-    ),
+    isExtensionRuntime()
+      ? extensionApi.getSearchSuggestions(engine, q)
+      : requestJson<{ suggestions: string[] }>(
+          `/api/search/suggest?engine=${encodeURIComponent(engine)}&q=${encodeURIComponent(q)}`,
+        ),
 
-  getBingWallpapers: () => requestJson<{ items: BingWallpaperItem[] }>('/api/wallpaper/bing'),
+  getBingWallpapers: () =>
+    isExtensionRuntime()
+      ? extensionApi.getBingWallpapers()
+      : requestJson<{ items: BingWallpaperItem[] }>('/api/wallpaper/bing'),
 
   getWeather: (params?: {
     lat?: number
@@ -82,6 +93,9 @@ export const api = {
     country?: string
     refresh?: boolean
   }) => {
+    if (isExtensionRuntime()) {
+      return extensionApi.getWeather(params)
+    }
     const qs = new URLSearchParams()
     if (params?.lat !== undefined && params?.lon !== undefined) {
       qs.set('lat', String(params.lat))
@@ -96,10 +110,14 @@ export const api = {
   },
 
   searchWeatherCity: (q: string) =>
-    requestJson<{ items: WeatherLocation[] }>(`/api/weather/search?q=${encodeURIComponent(q)}`),
+    isExtensionRuntime()
+      ? extensionApi.searchWeatherCity(q)
+      : requestJson<{ items: WeatherLocation[] }>(`/api/weather/search?q=${encodeURIComponent(q)}`),
 
   getYearHolidays: (year: number) =>
-    requestJson<YearHolidaysResponse>(`/api/calendar/holidays?year=${year}`),
+    isExtensionRuntime()
+      ? extensionApi.getYearHolidays(year)
+      : requestJson<YearHolidaysResponse>(`/api/calendar/holidays?year=${year}`),
 
   // 无状态 WebDAV 转发（不存储用户凭据与备份文件）
   webdavTest: (payload: WebDavAuthPayload) =>

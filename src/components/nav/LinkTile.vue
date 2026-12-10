@@ -8,6 +8,7 @@ import { useDragStore } from '@/stores/useDragStore'
 import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { executeBuiltinAction } from '@/utils/builtinActions'
+import { openExternalUrl } from '@/utils/extension'
 import SiteIcon from './SiteIcon.vue'
 
 const props = defineProps<{
@@ -65,11 +66,7 @@ function openLink(forceNewTab = false) {
   if (ui.isEditHomeMode && !props.folderId) return
   if (executeBuiltinAction(props.item.url, ui)) return
   const shouldNewTab = forceNewTab || (props.item.openInNewTab ?? iconCfg.value.openInNewTab)
-  if (shouldNewTab) {
-    window.open(props.item.url, '_blank', 'noopener,noreferrer')
-  } else {
-    window.location.href = props.item.url
-  }
+  openExternalUrl(props.item.url, shouldNewTab)
 }
 
 function onContextMenu(e: MouseEvent) {

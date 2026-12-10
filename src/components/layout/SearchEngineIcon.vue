@@ -2,6 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { buildIconProxyUrl } from '@shared/icon'
 import type { SearchEngine } from '@shared/schema'
+import { isExtensionRuntime } from '@/utils/extension'
+import {
+  getCachedExtensionIconSync,
+  isIconProxyPath,
+  resolveExtensionIconSrc,
+} from '@/utils/extensionIcon'
 
 const props = defineProps<{
   engine: SearchEngine
@@ -27,9 +33,40 @@ const customIconUrl = computed(() => {
 })
 
 const imgFailed = ref(false)
-watch(customIconUrl, () => {
-  imgFailed.value = false
-})
+const displayIconUrl = ref('')
+let resolveSeq = 0
+
+watch(
+  customIconUrl,
+  (nextUrl) => {
+    const seq = ++resolveSeq
+    imgFailed.value = false
+    if (!nextUrl) {
+      displayIconUrl.value = ''
+      return
+    }
+    if (!isExtensionRuntime() || !isIconProxyPath(nextUrl)) {
+      displayIconUrl.value = nextUrl
+      return
+    }
+    const syncHit = getCachedExtensionIconSync(nextUrl)
+    if (syncHit.hit) {
+      displayIconUrl.value = syncHit.url || ''
+      if (!syncHit.url) imgFailed.value = true
+      return
+    }
+    displayIconUrl.value = ''
+    void resolveExtensionIconSrc(nextUrl).then(({ url }) => {
+      if (seq !== resolveSeq) return
+      if (url) {
+        displayIconUrl.value = url
+      } else {
+        imgFailed.value = true
+      }
+    })
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -141,8 +178,8 @@ watch(customIconUrl, () => {
 
   <!-- 自定义搜索引擎：优先托管站点图标 -->
   <img
-    v-else-if="customIconUrl && !imgFailed"
-    :src="customIconUrl"
+    v-else-if="displayIconUrl && !imgFailed"
+    :src="displayIconUrl"
     :alt="engine.name"
     :width="px"
     :height="px"

@@ -6,6 +6,7 @@ import { DEFAULT_WALLPAPER_GRADIENT, type BingWallpaperItem } from '@shared/sche
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { api } from '@/utils/api'
+import { isExtensionRuntime } from '@/utils/extension'
 import {
   deleteLocalWallpaper,
   downloadLocalWallpaper,
@@ -17,6 +18,7 @@ import {
 
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
+const isExt = isExtensionRuntime()
 
 const activeTab = ref<'bing' | 'gradient' | 'local' | 'url'>('bing')
 const bingItems = ref<BingWallpaperItem[]>([])
@@ -205,7 +207,9 @@ function formatBytes(bytes: number): string {
             <div class="ui-surface flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs">
               <div>
                 <div class="ui-text font-medium">每日自动跟随必应官方高清壁纸</div>
-                <div class="ui-text-muted mt-0.5">由边缘节点无状态缓存加速，打开即享高清壁纸</div>
+                <div class="ui-text-muted mt-0.5">
+                  {{ isExt ? '由扩展直连必应官方接口并本地缓存加速，打开即享高清壁纸' : '由边缘节点无状态缓存加速，打开即享高清壁纸' }}
+                </div>
               </div>
               <button
                 type="button"

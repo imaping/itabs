@@ -1,3 +1,12 @@
+import {
+  decodeHtmlEntities,
+  extractDescription,
+  extractFaviconCandidates as extractFaviconCandidatesShared,
+  extractTitle,
+} from '@shared/siteMeta'
+
+export { decodeHtmlEntities, extractDescription, extractTitle }
+
 export const MAX_HTML_BYTES = 64 * 1024
 
 export function isPrivateOrBlockedHost(hostname: string): boolean {
@@ -184,110 +193,13 @@ export async function readLimitedText(response: Response, maxBytes = MAX_HTML_BY
   return new TextDecoder('utf-8', { fatal: false }).decode(bytes)
 }
 
-export function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-export function extractTitle(html: string): string | undefined {
-  const ogMatch =
-    /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i.exec(html) ||
-    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i.exec(html)
-  if (ogMatch?.[1]) return decodeHtmlEntities(ogMatch[1])
-
-  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)
-  if (titleMatch?.[1]) return decodeHtmlEntities(titleMatch[1])
-  return undefined
-}
-
-export function extractDescription(html: string): string | undefined {
-  const descMatch =
-    /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i.exec(html) ||
-    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i.exec(html)
-  if (descMatch?.[1]) return decodeHtmlEntities(descMatch[1]).slice(0, 120)
-  return undefined
-}
-
-function parseIconSizeScore(sizesAttr?: string): number {
-  if (!sizesAttr) return 0
-  const lower = sizesAttr.toLowerCase()
-  if (lower === 'any') return 60
-  const match = /(\d{2,4})x(\d{2,4})/i.exec(lower)
-  if (!match) return 0
-  const size = Math.min(Number(match[1]), Number(match[2]))
-  if (size >= 120 && size <= 256) return 55
-  if (size >= 64 && size < 120) return 45
-  if (size > 256) return 40
-  if (size >= 32) return 25
-  return 10
-}
-
 /**
  * 从 HTML 提取并按清晰度/优先级排序的候选图标列表（已过滤私网与非法地址）
  */
 export function extractFaviconCandidates(html: string, baseUrl: URL): string[] {
-  const linkRegex = /<link\b[^>]*>/gi
-  const scored: Array<{ url: string; score: number }> = []
-  const seen = new Set<string>()
-
-  for (const match of html.matchAll(linkRegex)) {
-    const tag = match[0]
-    const relMatch = /\brel=["']([^"']+)["']/i.exec(tag)
-    const hrefMatch = /\bhref=["']([^"']+)["']/i.exec(tag)
-    if (!relMatch || !hrefMatch) continue
-
-    const rel = relMatch[1].toLowerCase()
-    if (!rel.includes('icon') || rel.includes('mask-icon')) continue
-
-    const rawHref = decodeHtmlEntities(hrefMatch[1]).trim()
-    if (!rawHref || rawHref.startsWith('data:')) continue
-
-    let resolved: URL
-    try {
-      resolved = new URL(rawHref, baseUrl)
-    } catch {
-      continue
-    }
-    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') continue
-    if (isPrivateOrBlockedHost(resolved.hostname)) continue
-
-    const urlStr = resolved.toString()
-    if (seen.has(urlStr)) continue
-    seen.add(urlStr)
-
-    const typeMatch = /\btype=["']([^"']+)["']/i.exec(tag)
-    const sizesMatch = /\bsizes=["']([^"']+)["']/i.exec(tag)
-    const type = typeMatch?.[1]?.toLowerCase() || ''
-    const pathnameLower = resolved.pathname.toLowerCase()
-
-    let score = 10
-    const sizeScore = parseIconSizeScore(sizesMatch?.[1])
-    if (rel.includes('apple-touch-icon')) {
-      // 优先选择专门为桌面/主屏幕设计的 apple-touch-icon（自带安全留白与完整底色）
-      score = 140 + sizeScore
-    } else if ((pathnameLower.endsWith('.png') || pathnameLower.endsWith('.webp')) && sizeScore >= 40) {
-      score = 105 + sizeScore
-    } else if (type.includes('svg') || pathnameLower.endsWith('.svg')) {
-      score = 95
-    } else if (pathnameLower.endsWith('.png') || pathnameLower.endsWith('.webp')) {
-      score = 70 + sizeScore
-    } else if (rel.includes('shortcut')) {
-      score = 30
-    } else {
-      score = 40 + sizeScore
-    }
-
-    scored.push({ url: urlStr, score })
-  }
-
-  scored.sort((a, b) => b.score - a.score)
-  return scored.map((item) => item.url)
+  return extractFaviconCandidatesShared(html, baseUrl, {
+    isHostBlocked: isPrivateOrBlockedHost,
+  })
 }
 
 export async function sha256Hex(input: string): Promise<string> {

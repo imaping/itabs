@@ -21,6 +21,7 @@ import WidgetModalHost from '@/widgets/WidgetModalHost.vue'
 import { useUiStore, type ContextMenuItem } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { downloadLocalWallpaper } from '@/utils/localMedia'
+import { isExtensionRuntime, subscribePendingExtensionLinks } from '@/utils/extension'
 import { fetchRandomQuote, loadCachedQuote, type QuoteItem } from '@/utils/quote'
 
 const ui = useUiStore()
@@ -31,6 +32,7 @@ const loadingQuote = ref(false)
 const showQuoteActions = ref(false)
 let wheelCooldown = 0
 let colorSchemeQuery: MediaQueryList | null = null
+let unsubscribePendingLinks: (() => void) | null = null
 
 const isMinimal = computed(() => workspace.settings.layoutMode === 'minimal')
 
@@ -246,17 +248,34 @@ function onDesktopWheel(e: WheelEvent) {
   ui.setActiveGroup(groups[nextIdx].id, delta > 0 ? 'down' : 'up')
 }
 
+function onCrossTabStorage(e: StorageEvent) {
+  if (e.key === 'itabs_workspace_cache_v1' || e.key === 'itabs_webdav_config_v1') {
+    workspace.reloadFromLocalStorage()
+  }
+}
+
 onMounted(() => {
   window.addEventListener('keydown', onGlobalKeyDown)
+  window.addEventListener('storage', onCrossTabStorage)
   colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
   colorSchemeQuery.addEventListener('change', applyThemeAndAccent)
 
   void refreshQuote(false)
+
+  if (isExtensionRuntime()) {
+    void workspace.consumePendingExtensionLinks()
+    unsubscribePendingLinks = subscribePendingExtensionLinks(() => {
+      void workspace.consumePendingExtensionLinks()
+    })
+  }
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onGlobalKeyDown)
+  window.removeEventListener('storage', onCrossTabStorage)
   colorSchemeQuery?.removeEventListener('change', applyThemeAndAccent)
+  unsubscribePendingLinks?.()
+  unsubscribePendingLinks = null
 })
 </script>
 

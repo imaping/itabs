@@ -6,6 +6,12 @@ import { resolveIconImageSrc } from '@shared/icon'
 import { ICON_BG_PALETTE } from '@shared/presets'
 import type { LinkIconConfig } from '@shared/schema'
 import { getIconStatus, markIconError, markIconLoaded } from '@/utils/iconCache'
+import { isExtensionRuntime } from '@/utils/extension'
+import {
+  getCachedExtensionIconSync,
+  isIconProxyPath,
+  resolveExtensionIconSrc,
+} from '@/utils/extensionIcon'
 
 const props = defineProps<{
   icon: LinkIconConfig
@@ -28,10 +34,50 @@ const resolvedSrc = computed(() => {
 
 // 仅在真实触发加载失败（或会话内已确认失败）时才降级为文字图标，加载中绝不先显示文字图标
 const imgFailed = ref(Boolean(resolvedSrc.value && getIconStatus(resolvedSrc.value) === 'error'))
+const displaySrc = ref<string | undefined>(undefined)
+let resolveSeq = 0
 
-watch(resolvedSrc, (nextSrc) => {
-  imgFailed.value = Boolean(nextSrc && getIconStatus(nextSrc) === 'error')
-})
+watch(
+  [resolvedSrc, () => props.url],
+  ([nextSrc, siteUrl]) => {
+    const seq = ++resolveSeq
+    imgFailed.value = Boolean(nextSrc && getIconStatus(nextSrc) === 'error')
+
+    if (!nextSrc || imgFailed.value) {
+      displaySrc.value = undefined
+      return
+    }
+
+    if (!isExtensionRuntime() || !isIconProxyPath(nextSrc)) {
+      displaySrc.value = nextSrc
+      return
+    }
+
+    const syncHit = getCachedExtensionIconSync(nextSrc, siteUrl)
+    if (syncHit.hit) {
+      if (syncHit.url) {
+        displaySrc.value = syncHit.url
+      } else {
+        displaySrc.value = undefined
+        markIconError(nextSrc)
+        imgFailed.value = true
+      }
+      return
+    }
+
+    displaySrc.value = undefined
+    void resolveExtensionIconSrc(nextSrc, { fallbackSiteUrl: siteUrl }).then(({ url }) => {
+      if (seq !== resolveSeq) return
+      if (url) {
+        displaySrc.value = url
+      } else {
+        markIconError(nextSrc)
+        imgFailed.value = true
+      }
+    })
+  },
+  { immediate: true },
+)
 
 const isTextMode = computed(() => {
   if (builtinShortcut.value) return false
@@ -167,8 +213,8 @@ function handleError() {
 
     <!-- 图片模式直接 100% 满框渲染可见 <img>，加载前由容器背景色承接 -->
     <img
-      v-else
-      :src="resolvedSrc"
+      v-else-if="displaySrc"
+      :src="displaySrc"
       :alt="title"
       draggable="false"
       decoding="async"

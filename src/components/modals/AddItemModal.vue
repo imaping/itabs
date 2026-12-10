@@ -11,6 +11,7 @@ import WidgetStorePanel from '@/components/modals/WidgetStorePanel.vue'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { api } from '@/utils/api'
+import { isBrowserInternalUrl, isExtensionRuntime } from '@/utils/extension'
 import { clearIconStatus } from '@/utils/iconCache'
 import { compressIconFileToDataUrl } from '@/utils/localMedia'
 
@@ -189,6 +190,7 @@ function normalizeUrl(raw: string): string {
   const clean = raw.trim()
   if (!clean) return ''
   if (/^itab:\/\//i.test(clean)) return clean
+  if (isExtensionRuntime() && isBrowserInternalUrl(clean)) return clean
   return /^https?:\/\//i.test(clean) ? clean : `https://${clean}`
 }
 

@@ -6,6 +6,7 @@ import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { api } from '@/utils/api'
 import { evaluateQuickMath } from '@/utils/calc'
+import { openExternalUrl } from '@/utils/extension'
 
 const HISTORY_KEY = 'itabs_search_history_v1'
 
@@ -98,11 +99,7 @@ function executeSearch(text?: string) {
     ? currentEngine.value.urlTemplate.replace('%s', encodeURIComponent(keyword))
     : `${currentEngine.value.urlTemplate}${encodeURIComponent(keyword)}`
 
-  if (searchCfg.value.openInNewTab) {
-    window.open(url, '_blank', 'noopener,noreferrer')
-  } else {
-    window.location.href = url
-  }
+  openExternalUrl(url, searchCfg.value.openInNewTab)
   focused.value = false
 }
 

@@ -11,10 +11,12 @@ import {
 } from 'lucide-vue-next'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
+import { isExtensionRuntime } from '@/utils/extension'
 import { resolveGroupIcon } from '@/utils/icons'
 
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
+const isExt = isExtensionRuntime()
 
 const sidebarCfg = computed(() => workspace.settings.sidebar)
 const draggedIndex = ref<number | null>(null)
@@ -186,7 +188,7 @@ const storageTooltip = computed(() => {
       <button
         type="button"
         class="flex h-9 w-9 items-center justify-center rounded-xl text-white/70 transition hover:bg-white/15 hover:text-white"
-        title="导入浏览器书签 HTML"
+        :title="isExt ? '导入浏览器书签' : '导入浏览器书签 HTML'"
         @click="ui.showBookmarkImportModal = true"
       >
         <BookmarkPlus class="h-4.5 w-4.5" />

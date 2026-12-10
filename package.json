@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:ext": "vite build --config vite.config.extension.ts --mode chrome",
+    "build:ext:firefox": "vite build --config vite.config.extension.ts --mode firefox",
+    "dev:ext": "vite build --config vite.config.extension.ts --mode chrome --watch",
     "preview": "vite preview",
     "deploy": "vite build && wrangler deploy",
     "typecheck": "vue-tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.worker.json",

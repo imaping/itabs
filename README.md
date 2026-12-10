@@ -1,8 +1,8 @@
-# itabs · 免部署数据库的本地优先网址导航起始页
+# itabs · 支持浏览器插件与 Cloudflare 自部署的本地优先网址导航起始页
 
-参考 `go.itab.link` 打造的开箱即用网址导航 Web / PWA 应用，基于 **Vue 3 + Pinia + Tailwind CSS v4 + Hono**，前后端一体化部署在 **Cloudflare Workers (Static Assets)**。
+参考 `go.itab.link` 打造的开箱即用网址导航应用，基于 **Vue 3 + Pinia + Tailwind CSS v4 + Hono**，一套代码同时支持 **Cloudflare Workers 自部署（Web / PWA）** 与 **浏览器插件（Chrome / Edge / Firefox Manifest V3）**。
 
-**零数据库、零对象存储、零账号体系**：所有用户数据（设置、分组、网址、压缩自定义图标、倒数日等小组件数据、本机壁纸）全部保存在浏览器本地；Cloudflare 仅提供网站静态托管与无状态边缘代理接口（解决站点元信息/图标抓取、搜索联想、必应每日壁纸、天气与节假日跨域问题）。
+**零数据库、零对象存储、零账号体系**：所有用户数据（设置、分组、网址、压缩自定义图标、倒数日等小组件数据、本机壁纸）全部保存在本地；Cloudflare 仅提供网站静态托管与无状态边缘代理接口，而浏览器插件模式完全免服务端即可独立运行，两者通过 `.itabdata` 备份与 WebDAV 同步完全互通。
 
 ## 核心特性
 
@@ -41,3 +41,33 @@ pnpm deploy
 ```
 
 无需初始化任何数据库或存储桶，执行 `pnpm deploy` 即可完成上线，并可在 Cloudflare 控制台绑定自定义域名。
+
+---
+
+## 浏览器插件构建与安装（Manifest V3）
+
+浏览器插件模式无需任何 Cloudflare 后端即可独立运行，内置以下原生扩展能力：
+
+- **新标签页接管**：打开新标签页即进入 `itabs`，支持 `chrome://` / `edge://` 等浏览器内置页快捷入口；
+- **免服务端直连**：自动直连必应每日壁纸、搜索联想、Open-Meteo 天气、节假日数据、站点元信息抓取与 WebDAV 同步（无 CORS 限制，坚果云与局域网 NAS 均可直连）；
+- **本地持久图标缓存**：结合共享品牌矢量库（Simple Icons 留白包装）、站内高清图标、Chrome `_favicon` 与 IndexedDB 30 天持久缓存，二次打开零等待；
+- **工具栏一键收藏弹窗 & 网页右键收藏**：点击扩展图标或在任意网页/链接上右键即可快速收藏到 `itabs`，并与已打开的新标签页实时同步；
+- **一键直导浏览器书签**：按需申请可选 `bookmarks` 权限，免导出 HTML 直接读取当前浏览器书签目录。
+
+### 构建命令
+
+```bash
+# 构建 Chrome / Edge / Brave 等 Chromium 浏览器扩展 -> dist-extension/chrome
+pnpm build:ext
+
+# 构建 Firefox MV3 扩展 -> dist-extension/firefox
+pnpm build:ext:firefox
+
+# 开发监听构建（Chrome）
+pnpm dev:ext
+```
+
+### 本地加载方式
+
+- **Chrome / Edge**：打开 `chrome://extensions`（或 `edge://extensions`）→ 开启右上角「开发者模式」→ 点击「加载已解压的扩展程序」→ 选择 `dist-extension/chrome` 目录即可生效。
+- **Firefox**：打开 `about:debugging#/runtime/this-firefox` → 点击「临时载入附加组件」→ 选择 `dist-extension/firefox/manifest.json`。

@@ -16,6 +16,7 @@ import {
   Palette,
   PanelLeft,
   Plus,
+  Puzzle,
   RotateCcw,
   Save,
   Search,
@@ -28,9 +29,11 @@ import type { BackupModuleKey } from '@shared/schema'
 import SearchEngineIcon from '@/components/layout/SearchEngineIcon.vue'
 import { useUiStore } from '@/stores/useUiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
+import { isExtensionRuntime } from '@/utils/extension'
 
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
+const isExt = isExtensionRuntime()
 
 const newEngine = reactive({
   name: '',
@@ -951,12 +954,27 @@ function formatTime(ts: number): string {
             <template v-else-if="ui.settingsTab === 'sync'">
               <!-- 本地存储概览 -->
               <section class="ui-surface space-y-2 rounded-2xl p-4">
-                <div class="flex items-center gap-2">
-                  <HardDrive class="h-4 w-4 shrink-0" style="color: var(--accent-color)" />
-                  <div class="ui-text font-medium">纯本地存储模式</div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <Puzzle v-if="isExt" class="h-4 w-4 shrink-0" style="color: var(--accent-color)" />
+                    <HardDrive v-else class="h-4 w-4 shrink-0" style="color: var(--accent-color)" />
+                    <div class="ui-text font-medium">
+                      {{ isExt ? '浏览器插件模式（免服务端）' : '纯本地存储模式' }}
+                    </div>
+                  </div>
+                  <span
+                    v-if="isExt"
+                    class="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-medium text-indigo-500 dark:text-indigo-300"
+                  >
+                    MV3 扩展
+                  </span>
                 </div>
                 <p class="ui-text-muted text-[11px] leading-relaxed">
-                  设置、网站、压缩图标与倒数日等数据全部保存在本机浏览器，无需账号且不经过服务器。清理浏览器数据前请导出备份。
+                  {{
+                    isExt
+                      ? '当前以浏览器扩展原生运行，无需部署任何后端即可直接获取图标、天气、壁纸与搜索联想；备份文件（.itabdata）与 WebDAV 同步与 Cloudflare 网页版完全互通。'
+                      : '设置、网站、压缩图标与倒数日等数据全部保存在本机浏览器，无需账号且不经过服务器。清理浏览器数据前请导出备份。'
+                  }}
                 </p>
                 <div class="ui-text-secondary text-[11px]">
                   本地修订：#{{ workspace.localRevision }} · 最近保存：{{ formatTime(workspace.updatedAt) }}
@@ -1014,7 +1032,7 @@ function formatTime(ts: number): string {
                     @click="ui.showSettingsModal = false; ui.showBookmarkImportModal = true"
                   >
                     <BookmarkPlus class="h-3.5 w-3.5" />
-                    导入书签 HTML
+                    {{ isExt ? '导入浏览器书签' : '导入书签 HTML' }}
                   </button>
                 </div>
               </section>
@@ -1082,7 +1100,16 @@ function formatTime(ts: number): string {
                     class="ui-input w-full rounded-xl px-3 py-2"
                   />
 
-                  <label class="flex cursor-pointer items-center justify-between pt-1">
+                  <div
+                    v-if="isExt"
+                    class="ui-btn-secondary rounded-xl px-3 py-2 text-[11px] leading-relaxed"
+                  >
+                    <div class="ui-text font-medium">浏览器插件原生直连</div>
+                    <div class="ui-text-muted mt-0.5 text-[10px]">
+                      扩展具备原生跨域能力，无需中转代理，坚果云、Alist、Nextcloud 与局域网 NAS 均可直接连接
+                    </div>
+                  </div>
+                  <label v-else class="flex cursor-pointer items-center justify-between pt-1">
                     <div>
                       <div class="ui-text-secondary">经由站点无状态代理转发</div>
                       <div class="ui-text-muted text-[10px]">推荐开启以解决坚果云等跨域限制；访问内网 NAS 请关闭走直连</div>
