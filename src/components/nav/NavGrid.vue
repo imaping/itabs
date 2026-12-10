@@ -155,7 +155,7 @@ function onDeleteInEditMode(itemId: string) {
           @click.stop="ui.openAddLinkModal('widgets')"
         >
           <div
-            class="overflow-hidden transition-transform duration-200 group-hover:-translate-y-0.5"
+            class="overflow-hidden shadow-md transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-105"
             :style="{
               width: `${iconCfg.size}px`,
               height: `${iconCfg.size}px`,
