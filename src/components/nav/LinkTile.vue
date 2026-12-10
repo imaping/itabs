@@ -173,6 +173,7 @@ function onContextMenu(e: MouseEvent) {
   <button
     v-if="item.size === '1x1' || folderId"
     type="button"
+    :data-add-icon-id="isAddIcon && !folderId ? item.id : undefined"
     class="group relative flex h-full w-full cursor-pointer flex-col items-center text-center transition"
     :class="folderId ? 'justify-start gap-2 rounded-2xl' : 'justify-center'"
     :style="{ opacity: iconCfg.opacity }"

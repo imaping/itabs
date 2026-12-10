@@ -114,6 +114,9 @@ async function downloadCurrentWallpaper() {
 
 function onDesktopContextMenu(e: MouseEvent) {
   const canDownload = canDownloadCurrentWallpaper()
+  // itab://add 图标右键穿透到桌面菜单（复刻 go.itab.link），此处按来源追加删除入口
+  const addIconId = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-add-icon-id]')?.dataset
+    .addIconId
   const items: ContextMenuItem[] = [
     {
       label: '添加图标 / 小组件',
@@ -184,6 +187,25 @@ function onDesktopContextMenu(e: MouseEvent) {
       action: () => ui.openSettings('appearance'),
     },
   ]
+
+  if (addIconId) {
+    items.push(
+      { label: '—', divider: true },
+      {
+        label: '删除「添加图标」',
+        icon: 'Trash2',
+        danger: true,
+        action: () => {
+          const groupId = workspace.groups.some((g) => g.id === ui.activeGroupId)
+            ? ui.activeGroupId
+            : workspace.groups[0]?.id
+          if (!groupId) return
+          workspace.deleteItem(groupId, addIconId)
+          ui.notify('已删除「添加图标」，可在添加面板的「网址导航」中找回', 'success', 3200)
+        },
+      },
+    )
+  }
 
   ui.openContextMenu(e, items)
 }
