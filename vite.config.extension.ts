@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
@@ -43,6 +43,12 @@ function itabsExtensionBundlePlugin(target: ExtensionBrowserTarget, outDir: stri
       const svgSrc = resolve(__dirname, 'public', 'icon.svg')
       if (existsSync(svgSrc)) {
         copyFileSync(svgSrc, resolve(outDir, 'icon.svg'))
+      }
+
+      // 复制 i18n 语言清单（商店据此识别扩展支持的语言，manifest 通过 __MSG_*__ 引用）
+      const localesSrc = resolve(__dirname, 'extension', '_locales')
+      if (existsSync(localesSrc)) {
+        cpSync(localesSrc, resolve(outDir, '_locales'), { recursive: true })
       }
     },
   }

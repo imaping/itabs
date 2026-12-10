@@ -54,6 +54,10 @@ pnpm deploy
 - **工具栏一键收藏弹窗 & 网页右键收藏**：点击扩展图标或在任意网页/链接上右键即可快速收藏到 `itabs`，并与已打开的新标签页实时同步；
 - **一键直导浏览器书签**：按需申请可选 `bookmarks` 权限，免导出 HTML 直接读取当前浏览器书签目录。
 
+### 多语言（i18n）说明
+
+扩展清单通过 `extension/_locales/` 提供中英双语：`default_locale` 为 `zh_CN`，`name` / `description` / `action.default_title` 使用 `__MSG_*__` 占位符，右键菜单与弹窗标题通过 `chrome.i18n.getMessage()` 读取。构建时会自动把 `_locales` 复制进产物，Edge / Chrome 商店据此识别扩展支持的语言（中文（简体）+ 英语（美国））。
+
 ### 构建命令
 
 ```bash

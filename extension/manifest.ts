@@ -6,6 +6,7 @@ export interface ExtensionManifest {
   short_name: string
   version: string
   description: string
+  default_locale?: string
   icons: Record<'16' | '32' | '48' | '128', string>
   chrome_url_overrides: {
     newtab: string
@@ -42,17 +43,18 @@ export function buildExtensionManifest(
 
   const base: ExtensionManifest = {
     manifest_version: 3,
-    name: 'itabs · 个人网址导航起始页',
+    // 语言清单由 extension/_locales 提供，商店据此识别可用语言
+    default_locale: 'zh_CN',
+    name: '__MSG_extName__',
     short_name: 'itabs',
     version,
-    description:
-      '免服务端、本地优先的高颜值新标签页网址导航，支持小组件、书签直导、一键收藏与 WebDAV 跨设备同步',
+    description: '__MSG_extDescription__',
     icons: { ...icons },
     chrome_url_overrides: {
       newtab: 'index.html',
     },
     action: {
-      default_title: '收藏到 itabs',
+      default_title: '__MSG_actionTitle__',
       default_popup: 'popup.html',
       default_icon: { ...icons },
     },

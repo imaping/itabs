@@ -1,0 +1,20 @@
+{
+  "extName": {
+    "message": "itabs · Personal Start Page & New Tab"
+  },
+  "extDescription": {
+    "message": "A local-first, serverless new tab page for your favorite sites, with widgets, one-click saving, bookmark import and WebDAV sync across devices"
+  },
+  "actionTitle": {
+    "message": "Save to itabs"
+  },
+  "popupTitle": {
+    "message": "Save to itabs"
+  },
+  "contextMenuAddPage": {
+    "message": "Save this page to itabs"
+  },
+  "contextMenuAddLink": {
+    "message": "Save this link to itabs"
+  }
+}

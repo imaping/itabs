@@ -60,6 +60,9 @@ export interface ExtensionRuntime {
 
 export interface ExtensionApi {
   runtime?: ExtensionRuntime
+  i18n?: {
+    getMessage: (name: string) => string
+  }
   tabs?: {
     query: (queryInfo: { active?: boolean; currentWindow?: boolean }) => Promise<ExtensionTab[]>
     create: (createProperties: { url?: string; active?: boolean }) => Promise<ExtensionTab>
@@ -87,6 +90,19 @@ export function getExtensionApi(): ExtensionApi | null {
   const api = g.chrome ?? g.browser
   if (!api?.runtime?.id) return null
   return api
+}
+
+/**
+ * 读取扩展 i18n 文案（extension/_locales/<lang>/messages.json），
+ * 非扩展环境或未配套语言时回退到中文默认值。
+ */
+export function getExtensionI18nMessage(key: string, fallback: string): string {
+  try {
+    const text = getExtensionApi()?.i18n?.getMessage(key)?.trim()
+    return text || fallback
+  } catch {
+    return fallback
+  }
 }
 
 /**

@@ -33,6 +33,9 @@ interface SwChromeApi {
       set: (items: Record<string, unknown>) => Promise<void>
     }
   }
+  i18n?: {
+    getMessage: (name: string) => string
+  }
   action?: {
     setBadgeText?: (details: { text: string; tabId?: number }) => Promise<void> | void
     setBadgeBackgroundColor?: (details: { color: string; tabId?: number }) => Promise<void> | void
@@ -51,6 +54,16 @@ function getSwApi(): SwChromeApi | null {
   return g.chrome ?? g.browser ?? null
 }
 
+/** 读取 i18n 文案，读取失败或未配套语言时回退到中文默认值 */
+function i18nText(key: string, fallback: string): string {
+  try {
+    const text = getSwApi()?.i18n?.getMessage(key)?.trim()
+    return text || fallback
+  } catch {
+    return fallback
+  }
+}
+
 function registerContextMenus() {
   const api = getSwApi()
   if (!api?.contextMenus) return
@@ -59,12 +72,12 @@ function registerContextMenus() {
     try {
       api.contextMenus?.create({
         id: MENU_ADD_PAGE_ID,
-        title: '收藏当前页面到 itabs',
+        title: i18nText('contextMenuAddPage', '收藏当前页面到 itabs'),
         contexts: ['page'],
       })
       api.contextMenus?.create({
         id: MENU_ADD_LINK_ID,
-        title: '收藏此链接到 itabs',
+        title: i18nText('contextMenuAddLink', '收藏此链接到 itabs'),
         contexts: ['link'],
       })
     } catch {

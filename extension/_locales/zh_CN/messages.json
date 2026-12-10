@@ -1,0 +1,20 @@
+{
+  "extName": {
+    "message": "itabs · 个人网址导航起始页"
+  },
+  "extDescription": {
+    "message": "免服务端、本地优先的高颜值新标签页网址导航，支持小组件、书签直导、一键收藏与 WebDAV 跨设备同步"
+  },
+  "actionTitle": {
+    "message": "收藏到 itabs"
+  },
+  "popupTitle": {
+    "message": "收藏到 itabs"
+  },
+  "contextMenuAddPage": {
+    "message": "收藏当前页面到 itabs"
+  },
+  "contextMenuAddLink": {
+    "message": "收藏此链接到 itabs"
+  }
+}
