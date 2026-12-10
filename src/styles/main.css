@@ -2,6 +2,34 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * 时钟数字字体：取自 go.itab.link 的 HarmonyOS Sans 数字子集（仅 0-9 与冒号），
+ * 与线上 webfont/HarmonyOS_Sans.woff 字节一致，版权归 Huawei Device / Hanyi Fonts。
+ * iTab 线上为 --time-font: HarmonyOS_Sans；桌面字重 400，仅 ≤568px 时降为 300。
+ * 注意：该子集只含 Regular（usWeightClass=400），没有 Light/Bold 轮廓。
+ * 文件体积 < 4KB，构建时会被内联为 data URI，Web 与扩展两侧都可用。
+ */
+@font-face {
+  font-family: "HarmonyOS Sans Digits";
+  src: url("./fonts/harmonyos-sans-digits.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+}
+
+/*
+ * 正文字体：与 go.itab.link 完全一致（iTab 在 tailwind 产物中的同一条声明）。
+ * iTab 同时给 input/textarea 显式声明 font-family: inherit，避免表单控件走自己的兜底字体。
+ */
+html,
+body {
+  font-family: "PingFang SC", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, sans-serif;
+}
+
+input,
+textarea {
+  font-family: inherit;
+}
+
 :root {
   --accent-color: #6366f1;
   --accent-soft: color-mix(in srgb, var(--accent-color) 16%, transparent);
@@ -23,6 +51,8 @@
   --ui-search-text: #0f172a;
   --ui-search-placeholder: rgba(15, 23, 42, 0.54);
   --ui-search-border: rgba(15, 23, 42, 0.08);
+  /* 文件夹卡底色（复刻 go.itab.link 的 --alpha-bg） */
+  --folder-glass-rgb: 255, 255, 255;
 }
 
 html.dark {
@@ -42,6 +72,7 @@ html.dark {
   --ui-search-text: #ffffff;
   --ui-search-placeholder: rgba(255, 255, 255, 0.56);
   --ui-search-border: rgba(255, 255, 255, 0.08);
+  --folder-glass-rgb: 0, 0, 0;
 }
 
 * {
@@ -119,6 +150,18 @@ html.dark .glass-modal-frosted {
 .glass-tile {
   backdrop-filter: blur(14px) saturate(140%);
   -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+/*
+ * 文件夹卡片：1:1 复刻 go.itab.link 的 .app-item-folder
+ *   background-color: rgba(var(--alpha-bg), .6)   → 浅色 60% 白 / 深色 60% 黑
+ *   backdrop-filter: blur(10px)（无 saturate）
+ * 注意 iTab 的文件夹卡没有边框也没有投影，边框/阴影会让无 GPU 时观感偏“厚”。
+ */
+.folder-glass {
+  background-color: rgba(var(--folder-glass-rgb), 0.6);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 /* 语义化主题辅助类（自动适配深色/浅色与用户主题强调色） */

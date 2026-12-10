@@ -91,6 +91,13 @@ export const PRESET_GRADIENTS = [
 ] as const
 
 export const CLOCK_FONTS = [
+  // 复刻 go.itab.link 默认时钟：取自 iTab 的 HarmonyOS Sans 数字子集（仅 0-9 与冒号，Regular 单字重）
+  // 线上 --time-font: HarmonyOS_Sans，桌面字重 400；字重切换由 ClockHeader 统一控制，与本项无关
+  {
+    id: 'harmony',
+    label: '鸿蒙数字',
+    css: '"HarmonyOS Sans Digits", "HarmonyOS Sans SC", "HarmonyOS Sans", "PingFang SC", "Microsoft YaHei", sans-serif',
+  },
   { id: 'system', label: '系统默认', css: 'ui-sans-serif, system-ui, -apple-system, sans-serif' },
   { id: 'rounded', label: '现代圆润', css: '"SF Pro Rounded", "PingFang SC", "Microsoft YaHei", sans-serif' },
   { id: 'mono', label: '等宽数字', css: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace' },
@@ -201,7 +208,7 @@ export const DEFAULT_SETTINGS: Settings = {
     hour24: true,
     showSeconds: false,
     fontSize: 70,
-    fontFamily: 'system',
+    fontFamily: 'harmony',
     bold: false,
   },
   search: {

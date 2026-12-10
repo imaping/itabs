@@ -160,7 +160,7 @@ export const SettingsSchema = z.object({
     hour24: z.boolean().default(true),
     showSeconds: z.boolean().default(false),
     fontSize: z.number().min(36).max(120).default(70),
-    fontFamily: z.string().max(64).default('system'),
+    fontFamily: z.string().max(64).default('harmony'),
     bold: z.boolean().default(false),
   }),
   search: z.object({

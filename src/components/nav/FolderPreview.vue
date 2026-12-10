@@ -66,8 +66,8 @@ const miniGapPx = 5.4
 const innerBox = computed(() => {
   const cardW = getTilePixelWidth(props.size, props.metrics)
   const cardH = getTileVisualHeight(props.size, props.metrics)
-  // 扣除双侧 padding 与 1px 边框，确保内容网格与子图标精确落在内容盒内
-  const inset2 = paddingPx.value * 2 + 2
+  // 只扣除双侧 padding（.folder-glass 无边框），确保内容网格与子图标精确落在内容盒内
+  const inset2 = paddingPx.value * 2
   return {
     width: Math.max(16, cardW - inset2),
     height: Math.max(16, cardH - inset2),
@@ -203,7 +203,7 @@ function onChildKeydown(e: KeyboardEvent, link: LinkItem) {
 
 <template>
   <div
-    class="glass-tile grid h-full w-full overflow-hidden border border-white/25 bg-white/18 shadow-[0_6px_18px_rgba(0,0,0,0.22),inset_0_1px_1px_rgba(255,255,255,0.28)]"
+    class="folder-glass grid h-full w-full overflow-hidden"
     :class="!interactive ? 'pointer-events-none' : ''"
     :style="cardStyle"
     data-folder-preview="true"

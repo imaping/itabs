@@ -47,9 +47,16 @@ const dateLine = computed(() => {
   return parts.join('  ')
 })
 
+const fallbackClockFont = CLOCK_FONTS.find((f) => f.id === 'system') ?? CLOCK_FONTS[0]
+
 const fontFamilyCss = computed(() => {
-  return CLOCK_FONTS.find((f) => f.id === clockCfg.value.fontFamily)?.css || CLOCK_FONTS[0].css
+  // 未知/已下线的字体 id 回退到系统默认，而不是随 CLOCK_FONTS 顺序变化
+  const matched = CLOCK_FONTS.find((f) => f.id === clockCfg.value.fontFamily)
+  return (matched ?? fallbackClockFont).css
 })
+
+// 对齐 go.itab.link：桌面时钟默认 400（线上仅在 max-width:568px 时降为 300），开启加粗后为 700
+const clockFontWeight = computed(() => (clockCfg.value.bold ? 700 : 400))
 </script>
 
 <template>
@@ -64,7 +71,7 @@ const fontFamilyCss = computed(() => {
       :style="{
         fontSize: `${clockCfg.fontSize}px`,
         fontFamily: fontFamilyCss,
-        fontWeight: clockCfg.bold ? 700 : 400,
+        fontWeight: clockFontWeight,
         lineHeight: 1,
       }"
       @click.stop="workspace.toggleLayoutMode()"
