@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, type Component } from 'vue'
 import {
+  ArrowDownUp,
   ArrowRightLeft,
   Blocks,
   Calendar,
@@ -14,9 +15,11 @@ import {
   FolderOpen,
   FolderOutput,
   FolderPlus,
+  Globe,
   Image as ImageIcon,
   LayoutGrid,
   Leaf,
+  ListTodo,
   Lock,
   LockOpen,
   Maximize2,
@@ -29,14 +32,17 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
+  StickyNote,
   Trash2,
   Ungroup,
+  Utensils,
 } from 'lucide-vue-next'
 import { useUiStore } from '@/stores/useUiStore'
 
 const ui = useUiStore()
 
 const MENU_ICONS: Record<string, Component> = {
+  ArrowDownUp,
   ArrowRightLeft,
   Blocks,
   Calendar,
@@ -50,9 +56,11 @@ const MENU_ICONS: Record<string, Component> = {
   FolderOpen,
   FolderOutput,
   FolderPlus,
+  Globe,
   Image: ImageIcon,
   LayoutGrid,
   Leaf,
+  ListTodo,
   Lock,
   LockOpen,
   Maximize2,
@@ -65,8 +73,10 @@ const MENU_ICONS: Record<string, Component> = {
   SlidersHorizontal,
   Sparkles,
   Square,
+  StickyNote,
   Trash2,
   Ungroup,
+  Utensils,
 }
 
 function close() {

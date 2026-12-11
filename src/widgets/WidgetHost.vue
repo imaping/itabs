@@ -94,6 +94,34 @@ function handleClick() {
   }
 }
 
+/**
+ * 供卡片内部直接写回配置（勾选待办、编辑便签等），
+ * 与右键菜单/弹窗共用同一条 workspace 提交链路。
+ * 参数收成 unknown 后再子组件侧按自身的 TConfig 收窄，
+ * 既能让每个卡片保留强类型签名，又避免模板绑定处的函数逆变不一致。
+ */
+function updateConfigFromCard(patch: unknown) {
+  const current = resolvedConfig.value
+  const next =
+    typeof patch === 'function'
+      ? (patch as (prev: Record<string, unknown>) => Record<string, unknown>)(current)
+      : { ...current, ...(patch as Record<string, unknown>) }
+  workspace.updateWidgetConfig(props.groupId, props.item.id, next)
+}
+
+function notifyFromCard(
+  text: string,
+  type: 'info' | 'success' | 'error' = 'info',
+  duration?: number,
+) {
+  ui.notify(text, type, duration)
+}
+
+function openModalFromCard() {
+  if (!definition.value?.modalComponent) return
+  ui.openWidgetModal(props.groupId, props.item.id)
+}
+
 function onContextMenu(e: MouseEvent) {
   const def = definition.value
   const items: ContextMenuItem[] = []
@@ -192,6 +220,9 @@ function onContextMenu(e: MouseEvent) {
         :can-edit="true"
         :card-height="cardHeight"
         :card-radius="cardRadius"
+        :update-config="updateConfigFromCard"
+        :notify="notifyFromCard"
+        :open-modal="openModalFromCard"
       />
 
       <!-- 未知或未安装组件降级兜底卡片 -->

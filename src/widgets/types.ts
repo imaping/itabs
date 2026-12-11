@@ -34,6 +34,17 @@ export interface WidgetCardProps<TConfig extends Record<string, unknown> = Recor
   preview?: boolean
   cardHeight: number
   cardRadius: number
+  /**
+   * 可选：卡片内直接写回配置（例如待办勾选、便签快速编辑、换一个推荐）。
+   * 由 WidgetHost 注入；组件商店预览态下不提供，调用方需做可选判断。
+   */
+  updateConfig?: (
+    patch: Partial<TConfig> | ((prev: TConfig) => TConfig),
+  ) => void
+  /** 可选：卡片内轻提示（成功/失败反馈） */
+  notify?: (text: string, type?: 'info' | 'success' | 'error', duration?: number) => void
+  /** 可选：卡内快捷按钮直接打开详情弹窗 */
+  openModal?: () => void
 }
 
 export interface WidgetModalProps<TConfig extends Record<string, unknown> = Record<string, unknown>> {

@@ -291,7 +291,7 @@ function toggleWeekStart() {
               :model-value="selectedHolidayJump"
               :options="holidaySelectOptions"
               class="min-w-[126px]"
-              @update:model-value="onHolidayJumpSelect"
+              @update:modelValue="onHolidayJumpSelect"
             />
           </div>
 
