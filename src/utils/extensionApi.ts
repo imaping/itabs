@@ -19,6 +19,8 @@ const BING_STORAGE_KEY = 'itabs_ext_bing_wallpapers_v1'
 const BING_TTL_MS = 1000 * 60 * 60 * 6 // 6 小时
 const HOLIDAY_STORAGE_PREFIX = 'itabs_ext_holidays_v1:'
 const HOLIDAY_TTL_MS = 1000 * 60 * 60 * 24 * 7 // 7 天
+// 上游尚未发布该年份时的负缓存
+const HOLIDAY_MISS_TTL_MS = 1000 * 60 * 60 * 6 // 6 小时
 const SUGGEST_TTL_MS = 1000 * 60 * 10 // 10 分钟
 const WEATHER_TTL_MS = 1000 * 60 * 20 // 20 分钟
 const QWEATHER_FAIL_COOLDOWN_MS = 1000 * 60 * 5 // 和风失败后 5 分钟内直接用 Open-Meteo，避免反复等待
@@ -545,7 +547,15 @@ export const extensionApi = {
     ]
 
     for (const url of urls) {
-      const json = await fetchJson<HolidayCnJson>(url, 3500)
+      // 直接用 fetchWithTimeout 以区分「上游未发布（404）」与「网络异常」
+      const res = await fetchWithTimeout(url, 3500, { Accept: 'application/json' })
+      if (!res) continue
+      if (res.status === 404) {
+        writeLocalTtl(storageKey, {}, HOLIDAY_MISS_TTL_MS)
+        return { year: safeYear, days: {} }
+      }
+      if (!res.ok) continue
+      const json = (await res.json().catch(() => null)) as HolidayCnJson | null
       if (!json || !Array.isArray(json.days)) continue
       const days: Record<string, HolidayDayInfo> = {}
       for (const item of json.days) {

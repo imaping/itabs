@@ -1,7 +1,5 @@
-import { reactive } from 'vue'
 import { SolarDay } from 'tyme4ts'
-import type { HolidayDayInfo } from '@shared/schema'
-import { api } from '@/utils/api'
+import { resolveHolidayDay } from '@/utils/holidaySource'
 
 export interface CalendarWidgetConfig extends Record<string, unknown> {
   weekStartsOn: 0 | 1 // 0 = 周日, 1 = 周一
@@ -10,24 +8,8 @@ export interface CalendarWidgetConfig extends Record<string, unknown> {
 const WEEKDAY_SHORT = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const
 const WEEKDAY_FULL = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'] as const
 
-// 按年缓存后端拉取的法定节假日休/班数据（主要用于 tyme4ts 尚未内置的未来年份或临时调整）
-const remoteHolidayCache = reactive<Record<number, Record<string, HolidayDayInfo>>>({})
-const loadingYears = new Set<number>()
-
-export async function ensureYearHolidaysLoaded(year: number): Promise<void> {
-  if (year < 2001 || year > 2099) return
-  if (remoteHolidayCache[year] || loadingYears.has(year)) return
-
-  loadingYears.add(year)
-  try {
-    const res = await api.getYearHolidays(year)
-    remoteHolidayCache[year] = res.days || {}
-  } catch {
-    // 离线或接口失败时静默回退 tyme4ts 内置法定节假日数据
-  } finally {
-    loadingYears.delete(year)
-  }
-}
+// 假期数据统一由 @/utils/holidaySource 提供（远程 holiday-cn → tyme4ts 内置表 → 农历规则）
+export { ensureYearHolidaysLoaded, getHolidayJumpsForYear } from '@/utils/holidaySource'
 
 function toSolarDay(date: Date): SolarDay {
   return SolarDay.fromYmd(date.getFullYear(), date.getMonth() + 1, date.getDate())
@@ -72,67 +54,9 @@ export function getConstellation(date: Date): string {
   return `${toSolarDay(date).getConstellation().getName()}座`
 }
 
-function resolveHolidayForDate(
-  date: Date,
-  solar: SolarDay,
-): { type: 'rest' | 'work'; name: string } | null {
-  const iso = formatIsoDate(date)
-  const remoteYearMap = remoteHolidayCache[date.getFullYear()]
-  const remoteHit = remoteYearMap?.[iso]
-  if (remoteHit) {
-    return {
-      type: remoteHit.isRest ? 'rest' : 'work',
-      name: remoteHit.name,
-    }
-  }
-
-  const legal = solar.getLegalHoliday()
-  if (legal) {
-    return {
-      type: legal.isWork() ? 'work' : 'rest',
-      name: legal.getName(),
-    }
-  }
-  return null
-}
-
-export interface HolidayJumpItem {
-  label: string
-  date: string
-}
-
-/**
- * 动态提取指定年份的全部法定节假日首日（用于顶部「假期安排」快速跳转）
- */
-export function getHolidayJumpsForYear(year: number): HolidayJumpItem[] {
-  const result: HolidayJumpItem[] = []
-  const seen = new Set<string>()
-  const remoteMap = remoteHolidayCache[year]
-
-  if (remoteMap && Object.keys(remoteMap).length > 0) {
-    for (const iso of Object.keys(remoteMap).sort()) {
-      const item = remoteMap[iso]
-      if (!item.isRest || !item.name || seen.has(item.name)) continue
-      seen.add(item.name)
-      result.push({ label: `${year} ${item.name}`, date: iso })
-    }
-    return result
-  }
-
-  // 回退使用 tyme4ts 内置法定节假日（覆盖 2001~2027）
-  for (let m = 1; m <= 12; m++) {
-    const daysInMonth = new Date(year, m, 0).getDate()
-    for (let d = 1; d <= daysInMonth; d++) {
-      const legal = SolarDay.fromYmd(year, m, d).getLegalHoliday()
-      if (!legal || legal.isWork()) continue
-      const name = legal.getName()
-      if (seen.has(name)) continue
-      seen.add(name)
-      const iso = `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-      result.push({ label: `${year} ${name}`, date: iso })
-    }
-  }
-  return result
+function resolveHolidayForDate(date: Date): { type: 'rest' | 'work'; name: string } | null {
+  const mark = resolveHolidayDay(date)
+  return mark ? { type: mark.type, name: mark.name } : null
 }
 
 export interface AlmanacDetail {
@@ -240,7 +164,7 @@ export function buildDayCell(date: Date, currentMonth: number, today: Date): Cal
   const subLabel = festival || solarTerm || lunarShort
   const highlightSub = Boolean(festival || solarTerm)
   const dow = date.getDay()
-  const holiday = resolveHolidayForDate(date, solar)
+  const holiday = resolveHolidayForDate(date)
 
   return {
     date,

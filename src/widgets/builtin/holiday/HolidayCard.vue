@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { CalendarRange, PartyPopper } from 'lucide-vue-next'
 import type { GridSize, WidgetItem } from '@shared/schema'
 import {
+  ensureYearHolidaysLoaded,
   formatHolidayRange,
   getHolidayOverview,
   HOLIDAY_THEMES,
@@ -27,11 +28,24 @@ const props = defineProps<{
 
 const now = ref(new Date())
 let timer: number | null = null
+let loadedYear = -1
+
+/** 官方调休年表按年拉取（跨年假期需要下一年，故一并预取） */
+function loadYearsFor(date: Date) {
+  void ensureYearHolidaysLoaded(date.getFullYear())
+  void ensureYearHolidaysLoaded(date.getFullYear() + 1)
+}
 
 onMounted(() => {
+  loadedYear = now.value.getFullYear()
+  loadYearsFor(now.value)
   // 跨天刷新即可，避免每秒计算假期区间
   timer = window.setInterval(() => {
     now.value = new Date()
+    if (now.value.getFullYear() !== loadedYear) {
+      loadedYear = now.value.getFullYear()
+      loadYearsFor(now.value)
+    }
   }, 60_000)
 })
 

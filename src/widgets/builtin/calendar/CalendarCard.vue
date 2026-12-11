@@ -5,6 +5,7 @@ import type { GridSize, WidgetItem } from '@shared/schema'
 import {
   buildDayCell,
   buildMonthGrid,
+  ensureYearHolidaysLoaded,
   getDayOfYear,
   getISOWeekNumber,
   getWeekdayShort,
@@ -84,6 +85,18 @@ const miniMonthCells = computed(() =>
 
 const arrowVisibleClass = computed(() =>
   hovering.value ? 'opacity-100' : 'pointer-events-none opacity-0',
+)
+
+// 官方调休年表：当前年 + 卡片正在浏览的年份
+watch(
+  () => viewYear.value,
+  (y) => void ensureYearHolidaysLoaded(y),
+  { immediate: true },
+)
+watch(
+  () => year.value,
+  (y) => void ensureYearHolidaysLoaded(y),
+  { immediate: true },
 )
 </script>
 

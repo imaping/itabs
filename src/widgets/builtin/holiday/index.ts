@@ -6,7 +6,7 @@ import { createDefaultHolidayConfig, normalizeHolidayConfig, type HolidayWidgetC
 export const holidayWidget = defineWidget<HolidayWidgetConfig>({
   id: 'next-holiday',
   name: '下一个假期',
-  description: '假期余额、下一个假期倒计时、全年放假安排与请假攻略，官方调休数据缺表时按农历节气推算',
+  description: '假期余额、下一个假期倒计时、全年放假安排与请假攻略，优先在线同步官方调休年表，缺表年份按农历节气推算',
   category: 'life',
   kind: 'widget',
   author: 'itabs',

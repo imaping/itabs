@@ -4,9 +4,11 @@ import { CalendarRange, PlaneTakeoff, X } from 'lucide-vue-next'
 import type { GridSize, WidgetItem } from '@shared/schema'
 import SelectMenu from '@/components/common/SelectMenu.vue'
 import {
+  ensureYearHolidaysLoaded,
   formatHolidayRange,
   getHolidayOverview,
   getYearHolidays,
+  holidaySourceLabel,
   HOLIDAY_RULES_FOR_UI,
   HOLIDAY_THEMES,
   type HolidayThemeId,
@@ -32,10 +34,22 @@ const props = defineProps<{
 
 const now = ref(new Date())
 let timer: number | null = null
+let loadedYear = -1
+
+function loadYearsFor(y: number) {
+  void ensureYearHolidaysLoaded(y)
+  void ensureYearHolidaysLoaded(y + 1)
+}
 
 onMounted(() => {
+  loadedYear = now.value.getFullYear()
+  loadYearsFor(loadedYear)
   timer = window.setInterval(() => {
     now.value = new Date()
+    if (now.value.getFullYear() !== loadedYear) {
+      loadedYear = now.value.getFullYear()
+      loadYearsFor(loadedYear)
+    }
   }, 60_000)
 })
 
@@ -46,6 +60,14 @@ onUnmounted(() => {
 const overview = computed(() => getHolidayOverview(props.config, now.value))
 const year = computed(() => now.value.getFullYear())
 const yearHolidays = computed(() => getYearHolidays(year.value, props.config.customDays || {}))
+
+const dataSourceLabel = computed(() => {
+  const items = yearHolidays.value
+  if (items.length === 0) return '暂无法获取该年份数据'
+  const sources = new Set(items.map((item) => item.source))
+  if (sources.size === 1) return holidaySourceLabel(items[0].source)
+  return '官方调休 + 规则推算混合'
+})
 
 const themeOptions = Object.keys(HOLIDAY_THEMES) as HolidayThemeId[]
 const themeSelectOptions = themeOptions.map((key) => ({
@@ -105,7 +127,7 @@ function daysOf(id: string, fallback: number): number {
         <div class="flex items-center justify-between">
           <h3 class="ui-text text-xs font-semibold">{{ year }} 年放假安排</h3>
           <span class="ui-text-muted text-[10px]">
-            {{ yearHolidays.length > 0 && yearHolidays[0]?.source === 'legal' ? '官方调休数据' : '按农历规则推算' }}
+            {{ dataSourceLabel }}
           </span>
         </div>
 
@@ -145,8 +167,8 @@ function daysOf(id: string, fallback: number): number {
         </div>
 
         <p class="ui-text-muted text-[11px]">
-          官方调休表缺失的年份会按「元旦 / 春节 / 清明 / 劳动节 / 端午 / 中秋 / 国庆」的农历与节气规则推算，
-          可在右侧调整默认天数。
+          优先使用在线同步的官方调休年表（holiday-cn），该年份未发布或离线时依次退回内置调休表与
+          「元旦 / 春节 / 清明 / 劳动节 / 端午 / 中秋 / 国庆」的农历、节气规则推算。
         </p>
       </section>
 
@@ -201,7 +223,7 @@ function daysOf(id: string, fallback: number): number {
         </div>
 
         <div class="ui-surface space-y-2 rounded-2xl p-3.5">
-          <div class="ui-text-muted text-[11px] font-medium">假期天数（用于规则推算的年份）</div>
+          <div class="ui-text-muted text-[11px] font-medium">假期天数（仅规则推算的年份生效）</div>
           <div
             v-for="rule in HOLIDAY_RULES_FOR_UI"
             :key="rule.id"
@@ -222,7 +244,8 @@ function daysOf(id: string, fallback: number): number {
             />
           </div>
           <p class="ui-text-muted text-[10px] leading-relaxed">
-            官方调休表已覆盖的年份以官方安排为准，此处的天数仅作为推算兜底。
+            已收录官方调休数据的年份（当前 2001 ~ 2027，并随在线年表自动扩展）以官方安排为准，
+            此处天数仅在规则推算时生效。
           </p>
         </div>
       </aside>

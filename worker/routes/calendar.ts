@@ -4,6 +4,8 @@ import type { AppEnv } from '../types'
 import { edgeCacheGetJson, edgeCachePutJson } from '../utils/edgeCache'
 
 const HOLIDAY_CACHE_TTL_SECONDS = 60 * 60 * 24 * 7 // 7 天
+// 上游尚未发布该年份时的负缓存，避免每次请求都空等镜像超时
+const HOLIDAY_MISS_TTL_SECONDS = 60 * 60 * 6 // 6 小时
 
 interface HolidayCnJson {
   year?: number
@@ -67,6 +69,8 @@ calendarRoutes.get('/holidays', async (c) => {
   const days = (await fetchHolidayCn(year)) ?? {}
   if (Object.keys(days).length > 0) {
     await edgeCachePutJson(cacheKey, days, HOLIDAY_CACHE_TTL_SECONDS)
+  } else {
+    await edgeCachePutJson(cacheKey, {}, HOLIDAY_MISS_TTL_SECONDS)
   }
 
   const body: YearHolidaysResponse = { year, days }
