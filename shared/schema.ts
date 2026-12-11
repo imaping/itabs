@@ -297,7 +297,16 @@ export interface HolidayDayInfo {
   isWork: boolean
 }
 
+/**
+ * 假期年表抓取状态：
+ * - ok：拿到官方年表
+ * - miss：上游尚未发布该年份（404）
+ * - error：网络异常 / 源不可用（可较快重试）
+ */
+export type HolidayFetchStatus = 'ok' | 'miss' | 'error'
+
 export interface YearHolidaysResponse {
   year: number
   days: Record<string, HolidayDayInfo>
+  status?: HolidayFetchStatus
 }

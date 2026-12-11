@@ -1,78 +1,50 @@
 import { Hono } from 'hono'
-import type { HolidayDayInfo, YearHolidaysResponse } from '@shared/schema'
+import type { HolidayDayInfo, HolidayFetchStatus, YearHolidaysResponse } from '@shared/schema'
+import {
+  fetchHolidayCnYear,
+  holidayCacheTtlSeconds,
+  isHolidaySourceYear,
+  parseHolidayYear,
+  type HolidayCnFetchResult,
+} from '@shared/holidayCn'
 import type { AppEnv } from '../types'
 import { edgeCacheGetJson, edgeCachePutJson } from '../utils/edgeCache'
 
-const HOLIDAY_CACHE_TTL_SECONDS = 60 * 60 * 24 * 7 // 7 天
-// 上游尚未发布该年份时的负缓存，避免每次请求都空等镜像超时
-const HOLIDAY_MISS_TTL_SECONDS = 60 * 60 * 6 // 6 小时
-
-interface HolidayCnJson {
-  year?: number
-  days?: Array<{
-    name?: string
-    date?: string
-    isOffDay?: boolean
-  }>
-}
-
-async function fetchHolidayCn(year: number): Promise<Record<string, HolidayDayInfo> | null> {
-  const urls = [
-    `https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/${year}.json`,
-    `https://fastly.jsdelivr.net/gh/NateScarlet/holiday-cn@master/${year}.json`,
-  ]
-
-  for (const url of urls) {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 3500)
-    try {
-      const res = await fetch(url, {
-        signal: controller.signal,
-        headers: { Accept: 'application/json' },
-      })
-      if (!res.ok) continue
-      const json = (await res.json()) as HolidayCnJson
-      if (!Array.isArray(json.days)) continue
-
-      const map: Record<string, HolidayDayInfo> = {}
-      for (const item of json.days) {
-        if (!item.date || typeof item.isOffDay !== 'boolean') continue
-        map[item.date] = {
-          name: item.name || '',
-          isRest: item.isOffDay,
-          isWork: !item.isOffDay,
-        }
-      }
-      return map
-    } catch {
-      // 尝试下一个镜像源
-    } finally {
-      clearTimeout(timer)
-    }
-  }
-  return null
+/** 边缘缓存条目：把「未发布」与「已发布」一并缓存，避免每次请求都空等上游超时 */
+interface HolidayCacheEntry {
+  status: Exclude<HolidayFetchStatus, 'error'>
+  days: Record<string, HolidayDayInfo>
 }
 
 export const calendarRoutes = new Hono<AppEnv>()
 
 calendarRoutes.get('/holidays', async (c) => {
-  const rawYear = Number.parseInt(c.req.query('year') || '', 10)
-  const year = Number.isFinite(rawYear) && rawYear >= 2001 && rawYear <= 2099 ? rawYear : new Date().getFullYear()
+  const now = new Date()
+  const year = parseHolidayYear(c.req.query('year'), now.getFullYear())
+  const cacheKey = `calendar:holidays:v2:${year}`
 
-  const cacheKey = `calendar:holidays:v1:${year}`
-  const cached = await edgeCacheGetJson<Record<string, HolidayDayInfo>>(cacheKey)
-  if (cached) {
-    const body: YearHolidaysResponse = { year, days: cached }
+  const cached = await edgeCacheGetJson<HolidayCacheEntry>(cacheKey)
+  if (cached && (cached.status === 'ok' || cached.status === 'miss')) {
+    const body: YearHolidaysResponse = { year, days: cached.days, status: cached.status }
+    c.header('Cache-Control', `public, max-age=${holidayCacheTtlSeconds(year, cached.status, now)}`)
     return c.json(body)
   }
 
-  const days = (await fetchHolidayCn(year)) ?? {}
-  if (Object.keys(days).length > 0) {
-    await edgeCachePutJson(cacheKey, days, HOLIDAY_CACHE_TTL_SECONDS)
-  } else {
-    await edgeCachePutJson(cacheKey, {}, HOLIDAY_MISS_TTL_SECONDS)
+  const result: HolidayCnFetchResult = isHolidaySourceYear(year)
+    ? await fetchHolidayCnYear(year)
+    : { status: 'miss', days: {} }
+
+  const ttl = holidayCacheTtlSeconds(year, result.status, now)
+  if (result.status !== 'error' && ttl > 0) {
+    // 仅缓存 ok / miss；网络异常不写缓存，让下一次请求立刻重试
+    await edgeCachePutJson(cacheKey, { status: result.status, days: result.days }, ttl)
   }
 
-  const body: YearHolidaysResponse = { year, days }
+  const body: YearHolidaysResponse = { year, days: result.days, status: result.status }
+  if (ttl > 0) {
+    c.header('Cache-Control', `public, max-age=${ttl}`)
+  } else {
+    c.header('Cache-Control', 'no-store')
+  }
   return c.json(body)
 })

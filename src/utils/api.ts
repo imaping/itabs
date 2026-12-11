@@ -39,25 +39,34 @@ export class ApiError extends Error {
   }
 }
 
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    credentials: 'same-origin',
-    ...init,
-    headers: {
-      ...(init?.body && !(init.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
-      ...init?.headers,
-    },
-  })
+/** 带超时保护的 JSON 请求；timeoutMs <= 0 表示不设超时 */
+async function requestJson<T>(url: string, init?: RequestInit, timeoutMs = 0): Promise<T> {
+  const controller = timeoutMs > 0 ? new AbortController() : null
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
 
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
-  if (!res.ok) {
-    throw new ApiError(
-      typeof data.error === 'string' ? data.error : `请求失败 (${res.status})`,
-      res.status,
-      data,
-    )
+  try {
+    const res = await fetch(url, {
+      credentials: 'same-origin',
+      ...init,
+      signal: controller?.signal ?? init?.signal ?? null,
+      headers: {
+        ...(init?.body && !(init.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
+        ...init?.headers,
+      },
+    })
+
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
+    if (!res.ok) {
+      throw new ApiError(
+        typeof data.error === 'string' ? data.error : `请求失败 (${res.status})`,
+        res.status,
+        data,
+      )
+    }
+    return data as T
+  } finally {
+    if (timer !== null) clearTimeout(timer)
   }
-  return data as T
 }
 
 /**
@@ -117,7 +126,7 @@ export const api = {
   getYearHolidays: (year: number) =>
     isExtensionRuntime()
       ? extensionApi.getYearHolidays(year)
-      : requestJson<YearHolidaysResponse>(`/api/calendar/holidays?year=${year}`),
+      : requestJson<YearHolidaysResponse>(`/api/calendar/holidays?year=${year}`, undefined, 9000),
 
   // 无状态 WebDAV 转发（不存储用户凭据与备份文件）
   webdavTest: (payload: WebDavAuthPayload) =>

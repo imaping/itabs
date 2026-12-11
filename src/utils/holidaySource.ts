@@ -6,11 +6,20 @@
  *   2. tyme4ts 内置 LegalHoliday 调休表（离线兜底，覆盖 2001 ~ 2027）
  *   3. 农历 / 节气规则推算（完全未知年份的近似兜底，天数可被用户覆盖）
  *
- * 远程年表未加载 / 上游未发布该年份时静默降级，并通过内存负缓存 + worker / 扩展端
- * 的短期负缓存避免重复请求。
+ * 休息日口径：官方标记（remote / 内置表，补班日算工作日）优先，无标记的普通周末
+ * 同样算休息日——上游年表偶尔漏写假期区间内的周末日，靠这一口径不至于把 3 天假期
+ * 截断成 1 天（2028 年起没有内置表兜底时尤其重要）。
+ *
+ * 远程年表未加载 / 上游未发布该年份时静默降级，并通过内存退避 + worker / 扩展端
+ * 的分级缓存避免重复请求。
  */
 import { reactive } from 'vue'
 import { LegalHoliday, LunarDay, SolarTerm } from 'tyme4ts'
+import {
+  HOLIDAY_ERROR_BACKOFF_MS,
+  HOLIDAY_MISS_TTL_SECONDS,
+  isHolidaySourceYear,
+} from '@shared/holidayCn'
 import type { HolidayDayInfo } from '@shared/schema'
 import { api } from '@/utils/api'
 
@@ -86,13 +95,12 @@ const HOLIDAY_COLOR_BY_NAME: Array<{ match: RegExp; color: string; id: string }>
   { match: /抗战/, color: '#64748b', id: 'v-day' },
 ]
 
-/** holiday-cn 最早年份为 2007，早于此年份仅能依赖 tyme4ts 内置表 */
-const REMOTE_MIN_YEAR = 2007
-const REMOTE_MAX_YEAR = 2099
 /** 远程请求失败后的重试间隔（避免离线时反复等待超时） */
-const REMOTE_RETRY_MS = 10 * 60_000
+const REMOTE_RETRY_MS = HOLIDAY_ERROR_BACKOFF_MS
 /** 空结果（上游未发布）的重新探测间隔：长时间不刷新页面的场景可自动补上新年表 */
-const REMOTE_EMPTY_RETRY_MS = 6 * 60 * 60_000
+const REMOTE_EMPTY_RETRY_MS = HOLIDAY_MISS_TTL_SECONDS * 1000
+/** getYearHolidays 记忆化上限（避免跨年份浏览时无限增长） */
+const YEAR_MEMO_LIMIT = 64
 /** 年表扫描窗口：向前后各延伸若干天，使跨年假期（如元旦）合并为一段 */
 const SCAN_WINDOW_BEFORE = 12
 const SCAN_WINDOW_AFTER = 10
@@ -133,8 +141,16 @@ function isWeekend(date: Date): boolean {
 }
 
 function colorForName(name: string): { color: string; id: string } {
-  const matched = HOLIDAY_COLOR_BY_NAME.find((entry) => entry.match.test(name))
-  return matched ? { color: matched.color, id: matched.id } : { color: '#64748b', id: `holiday-${name}` }
+  // 取名称中最先出现的假期（如「国庆节、中秋节」应识别为国庆而不是中秋）
+  let best: { color: string; id: string } | null = null
+  let bestIndex = Number.POSITIVE_INFINITY
+  for (const entry of HOLIDAY_COLOR_BY_NAME) {
+    const index = name.search(entry.match)
+    if (index < 0 || index >= bestIndex) continue
+    bestIndex = index
+    best = { color: entry.color, id: entry.id }
+  }
+  return best ?? { color: '#64748b', id: `holiday-${name}` }
 }
 
 /** 数据来源的可信度排序，合并区间时取更强的一侧 */
@@ -154,7 +170,7 @@ function appendName(base: string, name: string): string {
  * ------------------------------------------------------------------ */
 
 export function isRemoteHolidayYear(year: number): boolean {
-  return Number.isFinite(year) && year >= REMOTE_MIN_YEAR && year <= REMOTE_MAX_YEAR
+  return isHolidaySourceYear(year)
 }
 
 /** 该年是否已拿到非空的远程官方年表 */
@@ -165,10 +181,10 @@ export function hasRemoteHolidayYear(year: number): boolean {
 
 /**
  * 按年拉取官方调休年表（幂等：同一年份在探测期内只请求一次）。
- * 上游未发布该年份时写入空表负缓存，超过 REMOTE_EMPTY_RETRY_MS 自动重探；
- * 网络失败按 REMOTE_RETRY_MS 退避重试。
+ * - 上游未发布该年份（miss）时写入空表并记录探测时间，间隔后自动重探；
+ * - 网络异常（error）不写空表，按退避间隔重试，避免把「暂时失败」当成「未发布」。
  */
-export async function ensureYearHolidaysLoaded(year: number): Promise<void> {
+async function loadHolidayYear(year: number): Promise<void> {
   if (!isRemoteHolidayYear(year)) return
   const cached = remoteYears[year]
   if (cached && Object.keys(cached).length > 0) return
@@ -183,19 +199,35 @@ export async function ensureYearHolidaysLoaded(year: number): Promise<void> {
 
   loadingYears.add(year)
   try {
-    const days = (await api.getYearHolidays(year))?.days || {}
+    const res = await api.getYearHolidays(year)
+    if (res?.status === 'error') {
+      retryAt.set(year, Date.now() + REMOTE_RETRY_MS)
+      return
+    }
+    const days = res?.days || {}
     remoteYears[year] = days
-    probedAt.set(year, Date.now())
     retryAt.delete(year)
     if (Object.keys(days).length > 0) {
+      probedAt.delete(year)
       remoteVersion.value += 1
       yearMemo.clear()
+    } else {
+      probedAt.set(year, Date.now())
     }
   } catch {
     retryAt.set(year, Date.now() + REMOTE_RETRY_MS)
   } finally {
     loadingYears.delete(year)
   }
+}
+
+/**
+ * 保证某年的官方年表可用。
+ * 区间扫描窗口会向前后各延伸约 10 天（跨年假期合并需要），因此相邻年份一并预取——
+ * 否则「只加载本年」时元旦 / 春节的跨年部分只能退回内置表，2028 年后会被截断。
+ */
+export async function ensureYearHolidaysLoaded(year: number): Promise<void> {
+  await Promise.all([loadHolidayYear(year - 1), loadHolidayYear(year), loadHolidayYear(year + 1)])
 }
 
 /* ------------------------------------------------------------------ *
@@ -233,6 +265,16 @@ export function resolveHolidayDay(date: Date): HolidayDayMark | null {
   return legalMark(date)
 }
 
+/**
+ * 某日是否休息：官方标记优先（补班日永远是工作日），无标记时按普通周末推算。
+ * 假期区间、请假攻略都使用该口径，避免把补班日当成连休的一部分。
+ */
+export function isRestDay(date: Date): boolean {
+  const mark = resolveHolidayDay(date)
+  if (mark) return mark.type === 'rest'
+  return isWeekend(date)
+}
+
 /* ------------------------------------------------------------------ *
  * 区间构建
  * ------------------------------------------------------------------ */
@@ -242,6 +284,8 @@ interface RawSpan {
   start: Date
   end: Date
   source: HolidayDataSource
+  /** 区间内是否包含官方标记（remote / 内置表）的休息日（纯周末不构成假期） */
+  named: boolean
 }
 
 /** 扫描某年（含跨年前后窗口）的连续休息日，合并成一个假期区间 */
@@ -254,24 +298,63 @@ function buildSpansForYear(year: number): RawSpan[] {
 
   for (let cursor = from; cursor.getTime() <= untilTime; cursor = addDays(cursor, 1)) {
     const mark = resolveHolidayDay(cursor)
-    if (mark && mark.type === 'rest') {
-      if (current && diffDays(current.end, cursor) === 1) {
-        current.end = cursor
-        current.name = appendName(current.name, mark.name)
-        current.source = strongerSource(current.source, mark.source)
-      } else {
-        if (current) spans.push(current)
-        current = { name: mark.name, start: cursor, end: cursor, source: mark.source }
-      }
-    } else if (current) {
-      spans.push(current)
+    // 官方标记优先（补班日算工作日）；没有标记的普通周末也算休息日，
+    // 这样上游年表漏写区间内周末时，假期不会被截断
+    const rest = mark ? mark.type === 'rest' : isWeekend(cursor)
+
+    if (!rest) {
+      if (current) spans.push(current)
       current = null
+      continue
+    }
+
+    const name = mark?.name || ''
+    if (current && diffDays(current.end, cursor) === 1) {
+      current.end = cursor
+      if (mark) {
+        // 只有官方标记的休息日才构成假期，无标记的周末只是把区间补全
+        if (name) current.name = appendName(current.name, name)
+        current.named = true
+        current.source = strongerSource(current.source, mark.source)
+      }
+      continue
+    }
+
+    if (current) spans.push(current)
+    current = {
+      name,
+      start: cursor,
+      end: cursor,
+      source: mark?.source ?? 'rules',
+      named: Boolean(mark),
     }
   }
   if (current) spans.push(current)
 
-  // 只保留与该年有交集的区间（跨年假期在两年的列表里都会出现，由调用方按 id 去重）
-  return spans.filter((span) => span.end.getFullYear() >= year && span.start.getFullYear() <= year)
+  // 只保留含官方标记休息日的区间（纯周末不是假期），且与该年有交集
+  return spans.filter(
+    (span) => span.named && span.end.getFullYear() >= year && span.start.getFullYear() <= year,
+  )
+}
+
+/** 合并相互重叠的假期（如中秋落在国庆区间内），与上游「国庆节、中秋节」的表述保持一致 */
+function mergeOverlappingSpans(spans: RawSpan[]): RawSpan[] {
+  const sorted = [...spans].sort(
+    (a, b) => a.start.getTime() - b.start.getTime() || a.end.getTime() - b.end.getTime(),
+  )
+  const merged: RawSpan[] = []
+  for (const span of sorted) {
+    const last = merged[merged.length - 1]
+    if (last && span.start.getTime() <= last.end.getTime()) {
+      if (span.end.getTime() > last.end.getTime()) last.end = span.end
+      last.name = appendName(last.name, span.name)
+      last.named = last.named || span.named
+      last.source = strongerSource(last.source, span.source)
+      continue
+    }
+    merged.push({ ...span })
+  }
+  return merged
 }
 
 /** 官方表缺失时的农历 / 节气推算 */
@@ -300,24 +383,26 @@ function buildRuleSpans(year: number, customDays: Record<string, number>): RawSp
       start: startDate,
       end: addDays(startDate, days - 1),
       source: 'rules',
+      named: true,
     })
   }
-  return spans
+  return mergeOverlappingSpans(spans)
 }
 
 /**
- * 请假攻略：按自然周末推算「请 N 天可连休 M 天」
+ * 请假攻略：按「真实休息日」（周末 + 假期，补班日除外）推算「请 N 天可连休 M 天」
  * 只做前后各 0~2 天的最小拼接，不臆造官方调休
  */
 function buildLeaveSuggestion(start: Date, end: Date): LeaveSuggestion | null {
   let extendedStart = start
   let extendedEnd = end
-  while (isWeekend(addDays(extendedStart, -1))) extendedStart = addDays(extendedStart, -1)
-  while (isWeekend(addDays(extendedEnd, 1))) extendedEnd = addDays(extendedEnd, 1)
+  // 首尾顺延到连续休息区间；补班日会中断顺延，不会白算进「连休」
+  while (isRestDay(addDays(extendedStart, -1))) extendedStart = addDays(extendedStart, -1)
+  while (isRestDay(addDays(extendedEnd, 1))) extendedEnd = addDays(extendedEnd, 1)
 
   const baseSpan = diffDays(extendedStart, extendedEnd) + 1
-  const beforeWorkday = !isWeekend(addDays(start, -1))
-  const afterWorkday = !isWeekend(addDays(end, 1))
+  const beforeWorkday = !isRestDay(addDays(start, -1))
+  const afterWorkday = !isRestDay(addDays(end, 1))
 
   if (!beforeWorkday && !afterWorkday) {
     if (baseSpan > diffDays(start, end) + 1) {
@@ -380,39 +465,23 @@ export function getYearHolidays(
   if (spans.length === 0) spans = buildRuleSpans(year, customDays)
   const occurrences = spans.map(toOccurrence)
 
+  if (yearMemo.size >= YEAR_MEMO_LIMIT) yearMemo.clear()
   yearMemo.set(cacheKey, occurrences)
   return occurrences
 }
 
-/** 顶部「假期安排」快速跳转项：优先远程官方表，缺失时回退内置表 */
+/** 顶部「假期安排」快速跳转项：与全年假期列表同源，保证日期一致 */
 export function getHolidayJumpsForYear(year: number): HolidayJumpItem[] {
-  const result: HolidayJumpItem[] = []
-  const seen = new Set<string>()
-  const remoteMap = remoteYears[year]
+  const holidays = getYearHolidays(year)
+  // 纯规则推算的年份不提供跳转项，避免把推算结果当成官方安排
+  if (holidays.every((item) => item.source === 'rules')) return []
 
-  if (remoteMap && Object.keys(remoteMap).length > 0) {
-    for (const iso of Object.keys(remoteMap).sort()) {
-      const item = remoteMap[iso]
-      if (!item.isRest || !item.name || seen.has(item.name)) continue
-      seen.add(item.name)
-      result.push({ label: `${year} ${item.name}`, date: iso })
-    }
-    return result
-  }
-
-  // 回退使用 tyme4ts 内置法定节假日（覆盖 2001 ~ 2027）
-  for (let m = 1; m <= 12; m++) {
-    const daysInMonth = new Date(year, m, 0).getDate()
-    for (let d = 1; d <= daysInMonth; d++) {
-      const mark = legalMark(new Date(year, m - 1, d))
-      if (!mark || mark.type === 'work') continue
-      const name = mark.name || '法定假期'
-      if (seen.has(name)) continue
-      seen.add(name)
-      result.push({ label: `${year} ${name}`, date: `${year}-${pad2(m)}-${pad2(d)}` })
-    }
-  }
-  return result
+  const yearStart = `${year}-01-01`
+  return holidays.map((item) => ({
+    label: `${year} ${item.name}`,
+    // 跨年假期（如元旦自上年 12 月 31 日开始）跳到当年的第一天
+    date: item.startIso < yearStart ? yearStart : item.startIso,
+  }))
 }
 
 /** 供设置面板展示的规则清单（天数可被用户覆盖） */

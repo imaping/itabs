@@ -1,10 +1,17 @@
 import { findBrandByHostname } from '@shared/brands'
 import { buildIconProxyUrl } from '@shared/icon'
+import {
+  fetchHolidayCnYear,
+  holidayCacheTtlSeconds,
+  isHolidaySourceYear,
+  parseHolidayYear,
+} from '@shared/holidayCn'
 import { fetchQWeatherCityLookup, fetchQWeatherForecast } from '@shared/qweather'
 import { extractDescription, extractFaviconCandidates, extractTitle } from '@shared/siteMeta'
 import type {
   BingWallpaperItem,
   HolidayDayInfo,
+  HolidayFetchStatus,
   SiteMetaResult,
   WeatherDailyItem,
   WeatherForecastResponse,
@@ -17,10 +24,8 @@ import { getActiveQWeatherConfig } from './qweatherSettings'
 
 const BING_STORAGE_KEY = 'itabs_ext_bing_wallpapers_v1'
 const BING_TTL_MS = 1000 * 60 * 60 * 6 // 6 小时
-const HOLIDAY_STORAGE_PREFIX = 'itabs_ext_holidays_v1:'
-const HOLIDAY_TTL_MS = 1000 * 60 * 60 * 24 * 7 // 7 天
-// 上游尚未发布该年份时的负缓存
-const HOLIDAY_MISS_TTL_MS = 1000 * 60 * 60 * 6 // 6 小时
+// v2：缓存条目改为 { status, days }，与 Worker 端保持一致
+const HOLIDAY_STORAGE_PREFIX = 'itabs_ext_holidays_v2:'
 const SUGGEST_TTL_MS = 1000 * 60 * 10 // 10 分钟
 const WEATHER_TTL_MS = 1000 * 60 * 20 // 20 分钟
 const QWEATHER_FAIL_COOLDOWN_MS = 1000 * 60 * 5 // 和风失败后 5 分钟内直接用 Open-Meteo，避免反复等待
@@ -203,12 +208,9 @@ interface OpenMeteoAqiResult {
   }
 }
 
-interface HolidayCnJson {
-  days?: Array<{
-    name?: string
-    date?: string
-    isOffDay?: boolean
-  }>
+interface ExtensionHolidayCache {
+  status: Exclude<HolidayFetchStatus, 'error'>
+  days: Record<string, HolidayDayInfo>
 }
 
 function extractUpcoming24Hours(
@@ -533,45 +535,23 @@ export const extensionApi = {
   },
 
   async getYearHolidays(year: number): Promise<YearHolidaysResponse> {
-    const safeYear =
-      Number.isFinite(year) && year >= 2001 && year <= 2099 ? year : new Date().getFullYear()
+    const safeYear = parseHolidayYear(year, new Date().getFullYear())
     const storageKey = `${HOLIDAY_STORAGE_PREFIX}${safeYear}`
-    const cached = readLocalTtl<Record<string, HolidayDayInfo>>(storageKey)
-    if (cached) {
-      return { year: safeYear, days: cached }
+    const cached = readLocalTtl<ExtensionHolidayCache>(storageKey)
+    if (cached && (cached.status === 'ok' || cached.status === 'miss')) {
+      return { year: safeYear, days: cached.days, status: cached.status }
     }
 
-    const urls = [
-      `https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/${safeYear}.json`,
-      `https://fastly.jsdelivr.net/gh/NateScarlet/holiday-cn@master/${safeYear}.json`,
-    ]
-
-    for (const url of urls) {
-      // 直接用 fetchWithTimeout 以区分「上游未发布（404）」与「网络异常」
-      const res = await fetchWithTimeout(url, 3500, { Accept: 'application/json' })
-      if (!res) continue
-      if (res.status === 404) {
-        writeLocalTtl(storageKey, {}, HOLIDAY_MISS_TTL_MS)
-        return { year: safeYear, days: {} }
-      }
-      if (!res.ok) continue
-      const json = (await res.json().catch(() => null)) as HolidayCnJson | null
-      if (!json || !Array.isArray(json.days)) continue
-      const days: Record<string, HolidayDayInfo> = {}
-      for (const item of json.days) {
-        if (!item.date || typeof item.isOffDay !== 'boolean') continue
-        days[item.date] = {
-          name: item.name || '',
-          isRest: item.isOffDay,
-          isWork: !item.isOffDay,
-        }
-      }
-      if (Object.keys(days).length > 0) {
-        writeLocalTtl(storageKey, days, HOLIDAY_TTL_MS)
-      }
-      return { year: safeYear, days }
+    if (!isHolidaySourceYear(safeYear)) {
+      return { year: safeYear, days: {}, status: 'miss' }
     }
 
-    return { year: safeYear, days: {} }
+    const result = await fetchHolidayCnYear(safeYear)
+    // 网络异常不落盘，交给上层按 10 分钟退避重试；已发布 / 未发布按年份热度分级缓存
+    const ttlSeconds = holidayCacheTtlSeconds(safeYear, result.status)
+    if (result.status !== 'error' && ttlSeconds > 0) {
+      writeLocalTtl(storageKey, { status: result.status, days: result.days }, ttlSeconds * 1000)
+    }
+    return { year: safeYear, days: result.days, status: result.status }
   },
 }

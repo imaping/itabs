@@ -167,7 +167,7 @@ function daysOf(id: string, fallback: number): number {
         </div>
 
         <p class="ui-text-muted text-[11px]">
-          优先使用在线同步的官方调休年表（holiday-cn），该年份未发布或离线时依次退回内置调休表与
+          优先使用在线同步的官方调休年表（holiday-cn，多源镜像），该年份未发布或离线时依次退回内置调休表与
           「元旦 / 春节 / 清明 / 劳动节 / 端午 / 中秋 / 国庆」的农历、节气规则推算。
         </p>
       </section>
@@ -244,8 +244,8 @@ function daysOf(id: string, fallback: number): number {
             />
           </div>
           <p class="ui-text-muted text-[10px] leading-relaxed">
-            已收录官方调休数据的年份（当前 2001 ~ 2027，并随在线年表自动扩展）以官方安排为准，
-            此处天数仅在规则推算时生效。
+            官方在线年表覆盖 2007 年及以后（每年自动扩展），更早或尚未发布的年份使用内置调休表与农历、节气规则推算；
+            此处天数仅在规则推算的年份生效。
           </p>
         </div>
       </aside>
