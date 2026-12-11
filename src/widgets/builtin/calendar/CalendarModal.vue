@@ -169,6 +169,41 @@ function onHolidayJumpSelect(value: string) {
   }
 }
 
+// 弹窗内滚轮翻月：内容本身可滚动时优先滚动内容（主页卡片不接管滚轮）
+let monthWheelCooldown = 0
+let monthWheelAccum = 0
+
+function hasScrollableAncestor(el: HTMLElement | null): boolean {
+  let node: HTMLElement | null = el?.parentElement ?? null
+  while (node) {
+    const style = window.getComputedStyle(node)
+    if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 8) {
+      return true
+    }
+    node = node.parentElement
+  }
+  return false
+}
+
+function onMonthWheel(event: WheelEvent) {
+  const target = event.target as HTMLElement | null
+  if (!target) return
+  if (target.closest('input, textarea, [role="listbox"]')) return
+  if (hasScrollableAncestor(target)) return
+
+  event.preventDefault()
+  const stamp = Date.now()
+  if (stamp < monthWheelCooldown) return
+
+  monthWheelAccum += event.deltaY
+  if (Math.abs(monthWheelAccum) < 30) return
+
+  if (monthWheelAccum > 0) nextMonth()
+  else prevMonth()
+  monthWheelAccum = 0
+  monthWheelCooldown = stamp + 220
+}
+
 function toggleWeekStart() {
   if (!props.canEdit) return
   props.updateConfig({ weekStartsOn: weekStartsOn.value === 1 ? 0 : 1 })
@@ -229,7 +264,7 @@ function toggleWeekStart() {
       class="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-12 lg:grid-rows-1 lg:overflow-hidden"
     >
       <!-- 左侧月历区 -->
-      <div class="ui-border scrollbar-hidden flex min-h-0 flex-col p-5 lg:col-span-8 lg:overflow-y-auto lg:border-r">
+      <div class="ui-border flex min-h-0 flex-col overscroll-contain p-5 lg:col-span-8 lg:overflow-y-auto lg:border-r">
         <!-- 工具栏 -->
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-1.5">
@@ -280,7 +315,7 @@ function toggleWeekStart() {
         </div>
 
         <!-- 星期表头 -->
-        <div class="mb-2 grid grid-cols-7 text-center text-xs font-medium">
+        <div class="mb-2 grid grid-cols-7 text-center text-xs font-medium" @wheel="onMonthWheel">
           <div
             v-for="h in weekHeaders"
             :key="h"
@@ -291,8 +326,8 @@ function toggleWeekStart() {
           </div>
         </div>
 
-        <!-- 6x7 日期网格 -->
-        <div class="grid flex-1 grid-cols-7 gap-1.5">
+        <!-- 6x7 日期网格（弹窗内可用鼠标滚轮翻月） -->
+        <div class="grid flex-1 grid-cols-7 gap-1.5" @wheel="onMonthWheel">
           <button
             v-for="cell in monthCells"
             :key="cell.iso"
@@ -352,7 +387,7 @@ function toggleWeekStart() {
 
       <!-- 右侧选中日期与真实老黄历详情 -->
       <aside
-        class="scrollbar-hidden flex min-h-0 flex-col gap-3.5 overflow-y-auto p-5 lg:col-span-4"
+        class="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain p-5 lg:col-span-4"
       >
         <div class="rounded-2xl bg-gradient-to-br from-rose-500 to-red-500 p-4 text-center text-white shadow-lg">
           <div class="text-xs opacity-90">
