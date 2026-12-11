@@ -17,6 +17,7 @@ import {
 import type { GridSize, WeatherLocation, WidgetItem } from '@shared/schema'
 import { api } from '@/utils/api'
 import WeatherIcon from './WeatherIcon.vue'
+import WeatherScene from './WeatherScene.vue'
 import {
   describeAqi,
   describeWeatherCode,
@@ -195,12 +196,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    class="relative flex max-h-[88vh] w-full flex-col overflow-hidden rounded-[inherit] text-white"
-    :style="{ background: codeInfo.gradient }"
-  >
-    <!-- 暗色玻璃覆盖层保证对比度与沉浸感 -->
-    <div class="pointer-events-none absolute inset-0 bg-slate-950/38 backdrop-blur-2xl" />
+  <div class="relative flex max-h-[88vh] w-full flex-col overflow-hidden rounded-[inherit] text-white">
+    <!-- 展开背景与桌面卡片共用同一套天气场景 -->
+    <WeatherScene
+      :code="weather?.current.weatherCode ?? 2"
+      :is-day="weather?.current.isDay ?? true"
+      variant="modal"
+    />
+
+    <!-- 极淡暗色层，亮色天气的压暗由场景层自行处理 -->
+    <div class="pointer-events-none absolute inset-0 bg-slate-950/14" />
 
     <!-- 顶栏：定位、更新时间、搜索城市、单位切换与关闭 -->
     <header class="relative z-20 flex flex-wrap items-center justify-between gap-3 border-b border-white/12 px-5 py-4">
@@ -235,7 +240,7 @@ onBeforeUnmount(() => {
             v-model="searchQuery"
             type="text"
             placeholder="搜索城市 / 区县..."
-            class="w-full rounded-xl border border-white/18 bg-white/10 py-1.5 pr-8 pl-8 text-xs text-white placeholder-white/50 outline-none transition focus:border-sky-300/70 focus:bg-white/16"
+            class="w-full rounded-xl border border-white/22 bg-slate-950/25 py-1.5 pr-8 pl-8 text-xs text-white placeholder-white/50 outline-none transition focus:border-sky-300/70 focus:bg-slate-950/35"
             @focus="showDropdown = true"
           />
           <Loader2
@@ -274,7 +279,7 @@ onBeforeUnmount(() => {
         <button
           v-if="canEdit"
           type="button"
-          class="rounded-xl border border-white/18 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white/90 transition hover:bg-white/20"
+          class="rounded-xl border border-white/22 bg-slate-950/22 px-2.5 py-1.5 text-xs font-medium text-white/90 transition hover:bg-slate-950/32"
           title="切换摄氏/华氏"
           @click="toggleUnit"
         >
@@ -283,7 +288,7 @@ onBeforeUnmount(() => {
 
         <button
           type="button"
-          class="flex h-8 w-8 items-center justify-center rounded-xl border border-white/18 bg-white/10 text-white/85 transition hover:bg-white/20"
+          class="flex h-8 w-8 items-center justify-center rounded-xl border border-white/22 bg-slate-950/22 text-white/85 transition hover:bg-slate-950/32"
           title="刷新天气"
           :disabled="entry.loading"
           @click="refreshNow"
@@ -293,7 +298,7 @@ onBeforeUnmount(() => {
 
         <button
           type="button"
-          class="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-white/80 transition hover:bg-white/20 hover:text-white"
+          class="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-950/22 text-white/80 transition hover:bg-slate-950/35 hover:text-white"
           aria-label="关闭天气弹窗"
           @click="close"
         >

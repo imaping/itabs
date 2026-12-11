@@ -3,6 +3,7 @@ import { computed, onMounted, watch } from 'vue'
 import { Loader2, MapPin } from 'lucide-vue-next'
 import type { GridSize, WidgetItem } from '@shared/schema'
 import WeatherIcon from './WeatherIcon.vue'
+import WeatherScene from './WeatherScene.vue'
 import {
   describeAqi,
   describeWeatherCode,
@@ -74,13 +75,12 @@ watch(
 </script>
 
 <template>
-  <div
-    class="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[inherit] text-white"
-    :style="{ background: codeInfo.gradient }"
-  >
-    <!-- 顶部高光柔层 -->
-    <div
-      class="pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full bg-white/12 blur-2xl"
+  <div class="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[inherit] text-white">
+    <!-- 天气背景场景：随实时天气与昼夜变化（对齐 go.itab.link 的 weather-*_d/n） -->
+    <WeatherScene
+      :code="weather?.current.weatherCode ?? 2"
+      :is-day="weather?.current.isDay ?? true"
+      :variant="size === '1x1' ? 'mini' : 'card'"
     />
 
     <!-- 首次无缓存加载态 -->
