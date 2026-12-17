@@ -355,6 +355,7 @@ Web / PWA 为响应式布局，手机浏览器可正常使用并安装到主屏�
 
 ## 📚 相关文档
 
+- [隐私政策 / Privacy Policy](PRIVACY.md)
 - [浏览器扩展发布与 Edge 上架指南](docs/edge-publishing.md)
 - [Edge / Chrome 商店提交文案与权限说明](docs/store-submission.md)
 - [小组件扩展开发指南](src/widgets/README.md)
